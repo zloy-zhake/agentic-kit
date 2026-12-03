@@ -4,6 +4,22 @@
 
 <!-- One sentence: what does this project do? -->
 
+### Project structure
+
+<!-- Fill in for the real project: package name, layout, entry point. -->
+
+The package is `myproject` and uses the `src` layout. Configuration of all tools (Poetry, ruff, mypy, pytest, coverage) lives in `pyproject.toml`; the application starts with `python -m myproject` (or `make run`).
+
+```text
+.
+├── pyproject.toml      # dependencies and tool configuration
+├── poetry.lock
+├── Makefile            # single entry point for recurring operations
+├── src/
+│   └── myproject/      # application code; entry point is __main__.py
+└── tests/              # mirrors the layout of src/
+```
+
 ---
 
 ## Working with This Codebase
