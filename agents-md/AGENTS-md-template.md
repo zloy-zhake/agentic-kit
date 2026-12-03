@@ -306,6 +306,26 @@ from myproject.models import User
 from .models import User
 ```
 
+### Naming
+
+Every name must be detailed and unambiguous: a reader should understand what it is or does without opening its body. Do not save on letters — a longer name is better than a short one that needs a comment.
+
+- **Functions and methods:** verb + object — `calculate_retry_delay`, `fetch_job_by_id`, `validate_email_address`. A bare verb or a bare noun (`process`, `handle`, `data`) is not enough.
+- **Variables, parameters, attributes:** nouns that say what the value holds, including the unit when it matters — `retry_delay_seconds`, `active_user_ids`, not `d`, `tmp`, `lst`.
+- **Booleans:** a question form — `is_active`, `has_permission`, `should_retry`.
+- **Classes:** nouns describing the entity or role — `PaymentGatewayClient`, not `Manager` or `Helper`.
+- **No abbreviations and no one-letter names**, except universally established ones (`id`, `url`, `http`) and the conventional `e` for a caught exception, as in `except ... as e`.
+
+```python
+# ✅
+def fetch_unpaid_invoices_for_customer(customer_id: int) -> list[Invoice]: ...
+retry_delay_seconds = calculate_retry_delay(attempt=attempt_number)
+
+# ❌
+def get_inv(c: int) -> list[Invoice]: ...
+d = calc(n)
+```
+
 ### Named Parameters
 
 Use named (keyword) arguments everywhere it is possible when calling functions, methods, and constructors — including calls with a single argument. Named arguments make a call readable without opening the signature and keep it correct when the parameter order changes.
@@ -337,6 +357,45 @@ with open("file.txt", "r") as f:
 result = some_func(30, True)
 user = find_user(42)
 ```
+
+### Functional Style
+
+Prefer a functional style where it makes sense: it makes code easier to test, reason about, and compose. It is a default, not a dogma — if a loop or a class is clearer, use it.
+
+- **Pure functions.** Where practical, a function depends only on its arguments and returns a result, without side effects (no I/O, no mutation of arguments or global state). Keep side effects at the edges (entry points, adapters) and the logic in the pure core.
+- **Lazy evaluation.** Prefer iterators and generators (`Iterator[T]`, `Iterable[T]`, generator expressions, `itertools`) over building intermediate lists, especially for large or unbounded data. Materialize with `list(...)` only when a real list is needed (several passes, indexing, `len`).
+- **Chaining and pipelines.** Build processing as a chain of small single-purpose steps (`map`, `filter`, comprehensions, `itertools`, `functools`) instead of one long loop with mutable accumulators. Name each step with a function so the pipeline reads top to bottom.
+- **Clear types.** Model data with explicit types instead of bare `dict`, `tuple`, or strings: `@dataclass(frozen=True)` / `NamedTuple` for immutable values, `Enum` and `Literal` for closed sets of options, `NewType` for domain identifiers. Immutable data removes a whole class of bugs with shared state.
+
+```python
+# ✅ — чистые шаги, ленивый конвейер, понятные типы
+@dataclass(frozen=True)
+class Invoice:
+    invoice_id: int
+    amount_cents: int
+    is_paid: bool
+
+
+def is_unpaid(invoice: Invoice) -> bool:
+    return not invoice.is_paid
+
+
+def sum_amount_cents(invoices: Iterable[Invoice]) -> int:
+    return sum(invoice.amount_cents for invoice in invoices)
+
+
+total_unpaid_cents = sum_amount_cents(
+    invoices=filter(is_unpaid, invoices),  # ленивый фильтр, список не строится
+)
+
+# ❌ — мутация накопителя, смешаны фильтрация и суммирование, нет типа для данных
+total = 0
+for row in rows:
+    if not row["paid"]:
+        total += row["amount"]
+```
+
+Do not force it: do not replace a clear `for` loop with a nested `reduce`, do not chain so deep that a reader cannot follow it, and do not rewrite existing code into this style unless the task requires it (see "Scope of Changes").
 
 ### Linting — ruff
 
