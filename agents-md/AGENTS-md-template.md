@@ -131,26 +131,35 @@ help:  ## Show available targets
 The project can be built and run inside Docker. All Docker operations are wrapped in `make` targets — use those instead of invoking `docker` or `docker compose` directly.
 
 ```bash
-make docker-build    # build the image
+make docker-build    # build the runtime image
 make docker-up       # start all services (detached)
-make docker-down     # stop and remove containers
+make docker-down     # stop and remove containers (data is kept)
+make docker-clean    # DESTRUCTIVE: also remove volumes, i.e. database data
 make docker-logs     # follow container logs
 make docker-shell    # open a shell inside the app container
+make docker-test     # run the test suite inside Docker
 ```
 
-Add the corresponding targets to the `Makefile` if they don't exist yet:
+Add the corresponding targets to the `Makefile` if they don't exist yet. Images are tagged with the current Git commit, never with `latest` — a mutable tag does not tell you which code is running and makes rollbacks impossible:
 
 ```makefile
+IMAGE ?= myproject
+TAG ?= $(shell git rev-parse --short HEAD)
+
 .PHONY: docker-build
-docker-build:  ## Build the Docker image
-	docker build --tag myproject:latest .
+docker-build:  ## Build the runtime image, tagged with the Git commit
+	docker build --tag $(IMAGE):$(TAG) .
 
 .PHONY: docker-up
 docker-up:  ## Start all services in detached mode
 	docker compose up --detach --build
 
 .PHONY: docker-down
-docker-down:  ## Stop and remove containers, networks, and volumes
+docker-down:  ## Stop and remove containers and networks (volumes are kept)
+	docker compose down --remove-orphans
+
+.PHONY: docker-clean
+docker-clean:  ## DESTRUCTIVE: also remove volumes (database data is lost)
 	docker compose down --volumes --remove-orphans
 
 .PHONY: docker-logs
@@ -160,7 +169,14 @@ docker-logs:  ## Follow logs from all running containers
 .PHONY: docker-shell
 docker-shell:  ## Open an interactive shell inside the app container
 	docker compose exec app bash
+
+.PHONY: docker-test
+docker-test:  ## Run the test suite inside Docker (mirrors CI)
+	docker build --target test --tag $(IMAGE):test .
+	docker run --rm $(IMAGE):test poetry run pytest --cov=src --cov-report=term-missing
 ```
+
+`make docker-clean` deletes data. Never run it without the user's explicit confirmation.
 
 ### Environment variables
 
@@ -170,9 +186,12 @@ Never bake secrets into the image. Pass them through a `.env` file that is **nev
 # .env  (local only, not committed)
 DATABASE_URL=postgresql://user:password@db:5432/myproject
 SECRET_KEY=your-secret-key
+POSTGRES_USER=user
+POSTGRES_PASSWORD=password
+POSTGRES_DB=myproject
 ```
 
-Reference variables in `docker-compose.yml` via `env_file`:
+Give each service only the variables it needs. The application gets the whole `.env` through `env_file`; the database gets only its own `POSTGRES_*` variables through `environment`, so it never sees `SECRET_KEY`. Make the application wait until the database is actually ready, not merely started:
 
 ```yaml
 services:
@@ -181,12 +200,22 @@ services:
     env_file:
       - .env
     depends_on:
-      - db
+      db:
+        condition: service_healthy
 
   db:
-    image: postgres:16-alpine
-    env_file:
-      - .env
+    image: postgres:18.0-alpine  # TODO: bump to the latest stable patch version
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --username=${POSTGRES_USER} --dbname=${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # Add a named volume if the data must survive `make docker-down`;
+    # the data path depends on the image version — check the image documentation.
 ```
 
 Provide a `.env.example` file with all required keys and placeholder values — this is the contract for anyone setting up the project:
@@ -195,48 +224,81 @@ Provide a `.env.example` file with all required keys and placeholder values — 
 # .env.example  (committed)
 DATABASE_URL=postgresql://user:password@db:5432/myproject
 SECRET_KEY=changeme
+POSTGRES_USER=user
+POSTGRES_PASSWORD=changeme
+POSTGRES_DB=myproject
 ```
 
 ### Running tests inside Docker
 
-To run the test suite inside the container (mirrors CI behaviour):
-
-```bash
-docker compose run --rm app poetry run pytest --cov=src --cov-report=term-missing
-```
-
-Or add a `make` target:
-
-```makefile
-.PHONY: docker-test
-docker-test:  ## Run the test suite inside Docker
-	docker compose run --rm app poetry run pytest --cov=src --cov-report=term-missing
-```
+Tests run in a dedicated `test` stage of the `Dockerfile` (see below): the runtime image contains only production dependencies, so it has neither pytest nor Poetry. Use `make docker-test`.
 
 ### Dockerfile conventions
 
-- Use a specific, pinned base image tag — never `latest`.
-- Install dependencies in a separate layer before copying source code so Docker's cache is not invalidated on every code change.
-- Run the application as a non-root user.
+- **Pin the base image to a patch version** (`3.15.0-slim-bookworm`), not to a moving tag like `3.15-slim`, and never `latest`. Pin by digest (`@sha256:...`) only if strict reproducibility is required — a digest stops receiving security patches until you bump it.
+- **Keep pins fresh.** A pin nobody updates goes stale. Use the latest stable version (see "Dependency versions") and automate bumps with Renovate or Dependabot.
+- **Multi-stage build.** Poetry and build tools live only in the `builder` stage; the runtime image gets the ready virtual environment and has no Poetry. This keeps the image small and avoids permission problems with Poetry's cache and venv under a non-root user.
+- **Dependencies in a separate layer** before the source code, so the cache is not invalidated on every code change. Install with `--no-root` first (the sources are not copied yet), then install the project itself after `COPY src/`.
+- **Pin Poetry.** `pip install poetry==<version>` in the `builder` stage is the only allowed `pip install`. Use the latest stable Poetry and keep it in sync with the local one.
+- **Run as a non-root user**, with a fixed UID and `COPY --chown`; `USER` goes last, right before `CMD`.
+- **Always have a `.dockerignore`.**
 
 ```dockerfile
-FROM python:3.12-slim AS base
+# syntax=docker/dockerfile:1
+# TODO: bump to the latest stable 3.15.x
+ARG PYTHON_VERSION=3.15.0
+# TODO: bump to the latest stable Poetry
+ARG POETRY_VERSION=2.1.1
 
+# --- builder: the only place that needs Poetry and build tools ---
+FROM python:${PYTHON_VERSION}-slim-bookworm AS builder
+ARG POETRY_VERSION
+ENV POETRY_VIRTUALENVS_IN_PROJECT=true \
+    POETRY_NO_INTERACTION=1
 WORKDIR /app
+RUN pip install --no-cache-dir poetry==${POETRY_VERSION}
 
-# Install dependencies first — this layer is cached until pyproject.toml changes
+# Dependencies layer: cached until pyproject.toml / poetry.lock change
 COPY pyproject.toml poetry.lock ./
-RUN pip install --no-cache-dir poetry \
-    && poetry install --no-interaction --no-ansi --only=main
+RUN poetry install --no-ansi --only=main --no-root
 
-# Copy source after deps to maximise cache reuse
+# Copy sources after dependencies to maximise cache reuse, then install the project
 COPY src/ ./src/
+RUN poetry install --no-ansi --only=main
 
-# Run as non-root user
-RUN useradd --create-home appuser
+# --- test: dev dependencies and tests; never ends up in the runtime image ---
+FROM builder AS test
+RUN poetry install --no-ansi --with=dev
+COPY tests/ ./tests/
+
+# --- runtime: no Poetry, non-root user ---
+FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PATH="/app/.venv/bin:$PATH"
+WORKDIR /app
+RUN useradd --create-home --uid 1000 appuser
+COPY --from=builder --chown=appuser:appuser /app/.venv ./.venv
+COPY --from=builder --chown=appuser:appuser /app/src ./src
 USER appuser
+CMD ["python", "-m", "myproject"]
+```
 
-CMD ["poetry", "run", "python", "-m", "myproject"]
+`runtime` is the last stage, so a plain `docker build` produces it; `--target test` selects the test stage. `PYTHONUNBUFFERED=1` makes sure log output reaches `make docker-logs` immediately.
+
+`.dockerignore` keeps secrets and junk out of the build context. Without it, a single `COPY . .` would bake `.env` into an image layer, and any change in a cache directory would invalidate the build cache:
+
+```
+.git
+.venv
+.env
+.env.*
+!.env.example
+__pycache__
+*.pyc
+.pytest_cache
+.mypy_cache
+.ruff_cache
 ```
 
 ---
