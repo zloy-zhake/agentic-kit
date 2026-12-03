@@ -4,22 +4,6 @@
 
 <!-- One sentence: what does this project do? -->
 
-### Project structure
-
-<!-- Fill in for the real project: package name, layout, entry point. -->
-
-The package is `myproject` and uses the `src` layout. Configuration of all tools (Poetry, ruff, mypy, pytest, coverage) lives in `pyproject.toml`; the application starts with `python -m myproject` (or `make run`).
-
-```text
-.
-├── pyproject.toml      # dependencies and tool configuration
-├── poetry.lock
-├── Makefile            # single entry point for recurring operations
-├── src/
-│   └── myproject/      # application code; entry point is __main__.py
-└── tests/              # mirrors the layout of src/
-```
-
 ---
 
 ## Working with This Codebase
@@ -49,9 +33,7 @@ Change only what the task requires. If you notice something else that needs fixi
 
 - **No unrelated refactoring.** Do not rename, reformat, or restructure code that the task does not touch. Mixing it in makes the diff hard to review and a commit hard to describe.
 - **No new dependencies without asking.** Adding a library is a decision for the user: propose it with a short justification and wait for confirmation.
-- **Never edit `poetry.lock` by hand.** Change dependencies only through Poetry commands, and commit `pyproject.toml` and `poetry.lock` together.
 - **Do not touch generated files** (for example, files marked "auto-generated", migrations produced by a tool, compiled artifacts). Change the source or the generator and regenerate.
-- **Do not change tool configuration to make a check pass.** Settings for ruff, mypy, pytest, and coverage in `pyproject.toml` are changed only when the task is about them and the user agrees.
 
 ---
 
@@ -68,18 +50,15 @@ poetry run <cmd>            # run a command inside the venv
 
 **Never use `pip install` directly.** All dependencies must go through Poetry and be committed to `pyproject.toml` and `poetry.lock`. The only exception is installing Poetry itself in a Docker build stage (pinned version, see the Docker section).
 
-### Python version
-
-Use **Python 3.15** everywhere by default: local virtual environment, `pyproject.toml`, `Dockerfile`. If a dependency does not support it yet, do not silently downgrade the version or pin around the problem — stop, report it, and discuss it separately.
-
 ### Dependency versions
 
 Use the **latest stable release** of every dependency, build tool, and base image. Never use pre-release versions: alpha, beta, release candidate, or dev builds.
 
 - `poetry add <pkg>` picks the latest stable version by default — never pass `--allow-prereleases`.
 - Check for stale versions with `poetry show --outdated` and update with `poetry update`.
-- The rule covers Poetry itself and Docker image tags (see the Docker section), not only libraries from `pyproject.toml`.
-- Look up the current version in its source of truth (PyPI, the image registry, the project's release page) — never take it from memory or from examples. This file deliberately contains no version numbers: placeholders such as `<latest-stable-version>` must be replaced with a looked-up value before use.
+- The rule covers Python itself, Poetry, and Docker image tags (see the Docker section), not only libraries from `pyproject.toml`.
+- Look up the current version in its source of truth (PyPI, the image registry, the project's release page) — never take it from memory or from examples. Placeholders such as `<latest-stable-version>` must be replaced with a looked-up value before use.
+- If the current version cannot be looked up (no network access, registry unreachable), stop and ask the user. Do not substitute a version "from memory" or leave a placeholder in place.
 - If the latest stable release breaks something or conflicts with another dependency, report it and discuss it separately instead of pinning an older version on your own.
 
 ---
@@ -123,7 +102,6 @@ make test          # run the test suite
 make lint          # run all checks without changing files (ruff, mypy)
 make format        # auto-format and sort imports (ruff)
 make check         # full check before finishing a task: lint + test
-make audit         # check dependencies for known vulnerabilities (pip-audit)
 make run           # start the application
 make clean         # remove build artifacts and caches
 ```
@@ -134,27 +112,9 @@ Before running anything, check whether a target already exists:
 make help   # list all available targets
 ```
 
-### Example
+Only the standard targets are listed here. What exactly each one runs is defined in the project's `Makefile`; do not duplicate those commands in this file.
 
-```bash
-# ✅ recurring task — via make
-make lint
-make test
-
-# ✅ one-off task — direct call is fine
-poetry add httpx
-poetry lock
-poetry run pytest tests/test_users.py::test_user_creation_sets_default_role  # one test, no coverage
-poetry run pytest -k email  # -k has no long form in pytest
-
-# ❌ recurring task run by hand — will drift from the Makefile
-poetry run pytest --cov=src --cov-report=term-missing
-poetry run mypy .
-```
-
-Keep targets short, composable, and documented with a `##` comment — `make help` is built from those comments. Running a single test or a filter is a one-off operation: call pytest directly (see the example above) instead of adding arguments to `make test`.
-
-All targets used in this file are defined in one place: [`Makefile.template`](Makefile.template), next to this template. Copy it into the project as `Makefile` and adjust it; do not duplicate target definitions elsewhere.
+**If the `Makefile` or a standard target is missing**, do not replace it with your own command or invent a target on the fly. Report it to the user and propose adding the target; until then the Definition of Done cannot be confirmed, and you must say so explicitly.
 
 ---
 
@@ -169,7 +129,7 @@ make docker-down     # stop and remove containers
 make docker-test     # run the test suite inside Docker
 ```
 
-The targets are defined in [`Makefile.template`](Makefile.template). Images built for delivery with `make docker-build` are tagged with the current Git commit, never with `latest` — a mutable tag does not tell you which code is running and makes rollbacks impossible. `make docker-up` is for local runs: Compose names and tags the images it builds itself, and this rule does not apply to them.
+Images built for delivery with `make docker-build` are tagged with the current Git commit, never with `latest` — a mutable tag does not tell you which code is running and makes rollbacks impossible. `make docker-up` is for local runs: Compose names and tags the images it builds itself, and this rule does not apply to them.
 
 ### Environment variables
 
@@ -184,7 +144,7 @@ POSTGRES_PASSWORD=password
 POSTGRES_DB=myproject
 ```
 
-Give each service only the variables it needs. The application gets the whole `.env` through `env_file`; the database gets only its own `POSTGRES_*` variables through `environment`, so it never sees `SECRET_KEY`. Make the application wait until the database is actually ready, not merely started:
+Give each service only the variables it needs. The application gets the whole `.env` through `env_file`; the database gets only its own `POSTGRES_*` variables through `environment`, so it never sees `SECRET_KEY`. The principle is limited by what a service legitimately needs: if the application requires a value to work (even one that overlaps with another service's variables), it receives it. Do not split `.env` into per-service files just to tighten isolation — that duplicates values and breaks `${VAR}` substitution in `compose.yaml`, which reads only the root `.env`. Make the application wait until the database is actually ready, not merely started:
 
 ```yaml
 services:
@@ -237,7 +197,7 @@ Tests run in a dedicated `test` stage of the `Dockerfile` (see below): the runti
 ```dockerfile
 # syntax=docker/dockerfile:1
 # Плейсхолдеры: заменить найденными актуальными стабильными версиями (см. "Dependency versions")
-ARG PYTHON_VERSION=<latest-stable-3.15.x>
+ARG PYTHON_VERSION=<latest-stable-python>
 ARG POETRY_VERSION=<latest-stable-poetry>
 
 # --- builder: единственное место, где нужны Poetry и инструменты сборки ---
@@ -314,34 +274,13 @@ def process(items): ...
 def find(name: str) -> Optional[User]: ...
 ```
 
-### TYPE_CHECKING Imports
-
-Use `TYPE_CHECKING` to avoid circular imports:
-
-```python
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from myproject.models import ClassB
-```
-
 ### Type Checking — mypy
 
-mypy runs in strict mode:
-
-```bash
-poetry run mypy .
-```
-
-Run via `make lint`. All code must pass with zero errors. Avoid `# type: ignore` — if truly necessary, add a comment explaining why.
+mypy runs in strict mode. Run via `make lint`. All code must pass with zero errors.
 
 ### Import Sorting — ruff
 
-Imports are sorted by ruff's isort-compatible `I` rules (enabled in the rule set described in "Linting — ruff"); the separate `isort` tool is **not** used.
-
-```bash
-poetry run ruff check --select I --fix .
-```
+Imports are sorted by ruff's isort-compatible `I` rules (enabled in `pyproject.toml`); the separate `isort` tool is **not** used.
 
 Run via `make format` (sorting) and `make lint` (check). Import order: **standard library → third-party → local**. Always use absolute imports — relative imports are not allowed.
 
@@ -367,7 +306,7 @@ This applies to logger calls too: pass the message as `msg=`, not positionally.
 Fall back to positional arguments only where the language does not allow keywords:
 
 - **Positional-only parameters** (`/` in the signature), which includes many built-ins such as `len(items)`, `isinstance(obj, cls)`, `min(a, b)`, `str(value)`, or `list.append(item)`.
-- **Variadic `*args` parameters**, e.g. the message of a built-in or custom exception: `raise ValueError("...")`, `raise ConfigurationError("...") from e`.
+- **Variadic `*args` parameters**, e.g. the message of a built-in or custom exception: `raise ValueError("...")`, `raise ExternalServiceError("...") from e`.
 
 If you are unsure, check the signature — don't assume.
 
@@ -392,11 +331,6 @@ user = find_user(42)
 
 ### Linting — ruff
 
-```bash
-poetry run ruff check .         # lint
-poetry run ruff check . --fix   # auto-fix safe issues
-```
-
 Run via `make lint` (check) and `make format` (auto-fix).
 
 Do not introduce code that produces ruff warnings. If a rule must be suppressed, add an inline comment with justification. Always put the justification in a **separate trailing comment** after two spaces (`# noqa: CODE  # justification`, same for `# type: ignore[code]`), never as free text right after the codes — tools may not parse it and report an invalid directive:
@@ -405,33 +339,13 @@ Do not introduce code that produces ruff warnings. If a rule must be suppressed,
 result = eval(expr)  # noqa: S307  # ввод валидируется выше по стеку
 ```
 
-The enabled rule set lives in `pyproject.toml` and is the **source of truth** for what ruff enforces. It already covers most of the pitfalls listed at the end of this file, so they do not need to be re-checked by hand:
-
-```toml
-[tool.ruff.lint]
-# I — сортировка импортов (вместо isort), B — типичные ошибки (в том числе изменяемые
-# аргументы по умолчанию), S — безопасность (bandit), DTZ — datetime без часового пояса,
-# TID — запрет относительных импортов, BLE — слепой except, UP — современный синтаксис,
-# PGH — запрет «голых» noqa и type: ignore
-extend-select = ["I", "B", "S", "DTZ", "TID", "BLE", "UP", "PGH"]
-
-[tool.ruff.lint.flake8-tidy-imports]
-ban-relative-imports = "all"  # по умолчанию запрещены только относительные импорты из родителей
-
-[tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106"]  # assert и тестовые «пароли» в данных — норма
-```
+The enabled rule set lives in `pyproject.toml` and is the **source of truth** for what ruff enforces. It covers the usual pitfalls (mutable default arguments, naive datetimes, blind `except`, relative imports, bandit security checks), so do not re-check them by hand; if `make lint` reports one, fix the code instead of suppressing the rule.
 
 ### Formatting — ruff format
 
 Code is formatted by `ruff format` — it is the only formatter in the project; Black and other formatters are not used. Formatting options (line length, quote style) live in `pyproject.toml` under `[tool.ruff]`. Do not format by hand or debate style: run the formatter.
 
-```bash
-poetry run ruff format .                 # format files
-poetry run ruff format --check --diff .  # check without changing files
-```
-
-`make format` applies import sorting and formatting; `make lint` only checks and never changes files; `make check` runs `lint` and `test`. The targets are defined in [`Makefile.template`](Makefile.template).
+`make format` applies import sorting and formatting; `make lint` only checks and never changes files; `make check` runs `lint` and `test`.
 
 ---
 
@@ -444,7 +358,7 @@ poetry run ruff format --check --diff .  # check without changing files
 | Identifiers (variables, functions, classes, modules) and all code | English |
 | Docstring section names (`Args:`, `Returns:`, `Raises:`) and technical markers (`# noqa`, `# type: ignore`) | English |
 
-**Scope: all project files**, not only Python — comments in `Dockerfile`, `Makefile` (including the `##` help text shown by `make help`), YAML, SQL, and shell scripts are also written in Russian. Technical markers (`# noqa`, `# type: ignore`, `# syntax=...`, `Args:`, `Returns:`, CLI flags) stay in English. Annotations in this template that explain an example to the reader (`# ✅`, `# ❌`, file-name labels such as `# .env`) are not part of the example and are not copied into a project.
+**Scope: all project files**, not only Python — comments in `Dockerfile`, `Makefile` (including the `##` help text shown by `make help`), YAML, SQL, and shell scripts are also written in Russian. Technical markers (`# noqa`, `# type: ignore`, `# syntax=...`, `Args:`, `Returns:`, CLI flags) stay in English.
 
 Exception messages are Russian because they end up in logs and tracebacks next to Russian log messages.
 
@@ -482,26 +396,12 @@ def calculate_retry_delay(attempt: int) -> float:
 
 Tests use **pytest** with coverage tracked via `pytest-cov`.
 
-```bash
-poetry run pytest                                            # run all tests
-poetry run pytest --exitfirst                               # stop on first failure
-poetry run pytest --cov=src --cov-report=term-missing       # with coverage
-```
-
 Run the full suite via `make test`. A single test or a filter is a one-off operation: run `poetry run pytest <path>::<test>` directly — it runs without coverage (the Makefile passes `--cov`, a direct call does not), so the coverage threshold does not apply to it.
 
 ### Conventions
 
-- Test files live in `tests/` and mirror the `src/` layout.
-- Name tests `test_<what_it_does>` — be descriptive.
-- One logical assertion per test where possible.
-- Use `pytest.raises` for expected exceptions — never bare `try/except` in tests.
-- Fixtures go in `conftest.py` at the appropriate scope level.
 - All test functions must have return type `-> None`.
-- **Coverage threshold.** The minimum is set in `pyproject.toml` (`[tool.coverage.report] fail_under`) and enforced by `make test`. Never lower it to get a green run — add tests instead.
 - **No real network in tests.** Unit tests must not call external services. Tests that genuinely need the network or external infrastructure are marked `@pytest.mark.integration` and are kept out of the default run.
-- **Mocking policy.** Mock at the boundaries of the system (HTTP, database, filesystem, clock, randomness), not your own internal code. Over-mocking makes tests pass while the real behaviour is broken.
-- **Parametrization.** Use `@pytest.mark.parametrize` for the same check on several inputs instead of loops or copy-pasted tests.
 - **Async.** If the project uses `asyncio`, test it with `pytest-asyncio`; async tests are `async def test_...() -> None`.
 
 ```python
@@ -519,10 +419,7 @@ def test_user(): ...
 
 ## Security
 
-- **Secrets never leave the environment.** Passwords, API keys, and tokens do not go into code, the repository, logs, or Docker images; they are passed through environment variables (see "Environment variables" in the Docker section).
 - **Treat all external input as untrusted** — HTTP requests, files, environment variables, queue messages. Validate type, range, and size at the boundary before using the data.
-- **Avoid dangerous calls:** no `eval` / `exec` / `pickle.loads` on untrusted data, no `subprocess` with `shell=True` and user input, no `yaml.load` without a safe loader. Build SQL only with parameterized queries — never with string formatting or f-strings. Ruff's `S` rules (bandit) flag most of these; do not suppress them without a justification.
-- **Audit dependencies.** `make audit` runs `pip-audit` and reports dependencies with known vulnerabilities. Update the affected package to the latest stable version; do not ignore a finding silently. `pip-audit` is a dev dependency (`poetry add --group dev pip-audit`) and needs network access, so run it before a release rather than as part of `make check`.
 
 ---
 
@@ -554,19 +451,19 @@ This is the one deliberate exception to the rule above. In code that is critical
 
 ```python
 # ✅ — critical path (a boundary: background job) with a safety net at the end
-def process_payment(order_id: int) -> None:
+def process_job(job_id: int) -> None:
     try:
-        order = fetch_order(order_id=order_id)
-        charge(order=order)
-    except OrderNotFoundError:
+        job = fetch_job(job_id=job_id)
+        execute(job=job)
+    except JobNotFoundError:
         # Ожидаемая ситуация, обработана здесь — WARNING, без проброса.
-        logger.warning(msg="Заказ не найден", extra={"order_id": order_id})
-    except PaymentGatewayError:
+        logger.warning(msg="Задача не найдена", extra={"job_id": job_id})
+    except ExternalServiceError:
         # Граница: логируем здесь один раз. Пробрасываем, только чтобы очередь
         # пометила задачу неудачной и сделала retry; выше по стеку не логируем.
         logger.error(
-            msg="Ошибка платёжного шлюза",
-            extra={"order_id": order_id},
+            msg="Ошибка внешнего сервиса",
+            extra={"job_id": job_id},
             exc_info=True,
         )
         raise
@@ -574,8 +471,8 @@ def process_payment(order_id: int) -> None:
         # Непредвиденная ошибка — логируем с трейсбеком и пробрасываем дальше,
         # чтобы очередь могла среагировать корректно.
         logger.critical(
-            msg="Непредвиденная ошибка при обработке платежа",
-            extra={"order_id": order_id},
+            msg="Непредвиденная ошибка при обработке задачи",
+            extra={"job_id": job_id},
             exc_info=True,
         )
         raise
@@ -603,16 +500,16 @@ except ValueError:
     return default_value
 
 # ✅ — passed up with context, no log in this layer
-except PaymentGatewayError as e:
-    raise PaymentError("Не удалось списать оплату") from e
+except TimeoutError as e:
+    raise ExternalServiceError("Внешний сервис не ответил") from e
 
 # ✅ — explicit fallback with a comment explaining why it's safe
 except KeyError:
     return default_value  # ключ необязателен; его отсутствие — допустимое состояние
 
 # ❌ — log and re-raise in an intermediate layer: every layer above logs it again
-except PaymentGatewayError:
-    logger.error(msg="Ошибка платёжного шлюза")
+except TimeoutError:
+    logger.error(msg="Внешний сервис не ответил")
     raise
 
 # ❌
@@ -621,24 +518,6 @@ except ValueError:
 ```
 
 A boundary that re-raises (for example, so a task queue can retry) is the one place that logs; the framework above it must not log the same exception a second time.
-
-### Always preserve the exception chain
-
-Use `raise ... from` to keep the original traceback when wrapping exceptions:
-
-```python
-# ✅
-try:
-    data = json.loads(s=raw)
-except json.JSONDecodeError as e:
-    raise ConfigurationError("Неверный формат конфигурации") from e
-
-# ❌ — original traceback is lost
-try:
-    data = json.loads(s=raw)
-except json.JSONDecodeError:
-    raise ConfigurationError("Неверный формат конфигурации")
-```
 
 ### Use custom exception classes
 
@@ -649,29 +528,8 @@ class AppError(Exception):
     """Базовый класс для всех исключений приложения."""
 
 
-class ConfigurationError(AppError):
-    """Ошибка конфигурации приложения."""
-
-
 class ExternalServiceError(AppError):
     """Ошибка при взаимодействии с внешним сервисом."""
-```
-
-### Cleanup with finally and context managers
-
-Use `finally` or context managers (`with`) to guarantee resource cleanup — never rely on an exception being caught to release resources:
-
-```python
-# ✅ — file is always closed
-with open(file="data.txt", mode="r") as f:
-    process(data=f.read())
-
-# ✅ — cleanup always runs
-try:
-    connection.open()
-    connection.send(data=payload)
-finally:
-    connection.close()
 ```
 
 ---
@@ -692,42 +550,12 @@ logger = logging.getLogger(name=__name__)
 
 Never call `logging.basicConfig()` inside library or module code — only at the application entry point.
 
-### Log levels
-
-| Level | When to use |
-|---|---|
-| `DEBUG` | Detailed internal state, variable values, branching decisions — only useful when actively debugging |
-| `INFO` | Normal lifecycle events: startup, shutdown, successful operations, key state transitions |
-| `WARNING` | An abnormal or expected-but-notable situation that was handled and execution continues (entity not found, retry succeeded) |
-| `ERROR` | An operation failed and requires attention; the application continues running |
-| `CRITICAL` | The application cannot continue and is about to crash or exit |
-
-```python
-logger.debug(msg="Вычисляем задержку повтора", extra={"attempt": attempt})
-logger.info(msg="Соединение с базой данных установлено")
-logger.warning(msg="Кеш не найден, загружаем из источника", extra={"key": cache_key})
-logger.error(msg="Не удалось отправить запрос", extra={"url": url, "status": status})
-logger.critical(msg="Конфигурационный файл не найден, завершение работы")
-```
-
 ### What must always be logged
 
-- **Errors and exceptions** — every exception exactly once, where it is finally handled or at the boundary (see "Log where you handle, not where you pass through"). The level matches the severity: expected situations that were handled (not found, empty result) at `INFO`/`WARNING`; failed operations at `ERROR`; fatal conditions at `CRITICAL`. Use `exc_info=True` at `ERROR` and above.
+- **Errors and exceptions** — see "Log where you handle, not where you pass through" in Exception Handling; use `exc_info=True` at `ERROR` and above.
 - **Application startup and shutdown** — at `INFO`, including key config values (but not secrets).
 - **External calls** — outgoing HTTP requests, DB queries, and their outcomes at `DEBUG` or `INFO`.
 - **Security-relevant events** — authentication attempts, permission denials, at `WARNING` or above.
-
-```python
-# ✅ — handled finally: logged once with context, a fallback is returned
-# (nothing is re-raised, so no layer above will log it again)
-except httpx.HTTPStatusError as e:
-    logger.error(
-        msg="Внешний сервис вернул ошибку",
-        extra={"url": str(e.request.url), "status": e.response.status_code},
-        exc_info=True,
-    )
-    return fallback_response
-```
 
 ### What must never be logged
 
@@ -814,12 +642,6 @@ git checkout develop
 git checkout -b feature/add-email-validation
 ```
 
-Always confirm with the user before switching branches or creating new ones. Never switch branches silently.
-
-### Commit regularly
-
-Don't let changes pile up into one large commit. Commit as you complete logical steps: implemented a function — commit, added tests — commit, fixed a bug — commit. This makes reviews easier, lets you roll back to a known-good state, and keeps the project history readable.
-
 ### Forbidden operations
 
 Never bypass safeguards or rewrite shared history. If one of these seems necessary, stop and ask the user — do not decide on your own.
@@ -832,22 +654,9 @@ Never bypass safeguards or rewrite shared history. If one of these seems necessa
 
 The lists above are examples, not an exhaustive whitelist: the rule is about the **effect** of a command, not its name. If a command can destroy work or rewrite shared history and is not listed, treat it the same way.
 
-```bash
-# ✅ — a check failed: fix the cause, then make a new commit
-make lint
-git commit --message "исправлена ошибка типизации в UserService"
+### Commit regularly, one logical change per commit
 
-# ❌ — bypasses safeguards and rewrites history
-git commit --no-verify --message "исправления"
-git commit --amend            # on an already pushed commit
-git push --force
-git push origin +main         # forced update via refspec
-git checkout -- .             # discards uncommitted changes
-```
-
-### Each commit must be meaningful
-
-One commit, one logical change. Don't mix refactoring with new features, bug fixes with formatting changes, or API changes with test updates. If a commit is hard to describe in a single phrase, it should probably be split.
+Don't let changes pile up into one large commit: commit as you complete logical steps (implemented a function, added tests, fixed a bug). This makes reviews easier and lets you roll back to a known-good state. One commit — one logical change: don't mix refactoring with new features, bug fixes with formatting changes, or API changes with test updates. If a commit is hard to describe in a single phrase, split it.
 
 ```bash
 # ✅ — atomic, descriptive commits
@@ -898,22 +707,6 @@ git commit --message "исправлять баги"
 
 If a pattern appears in the codebase only once, implement it directly. Do not introduce abstract base classes, interfaces, factories, registries, or strategy objects speculatively — they add indirection without delivering any benefit yet.
 
-```python
-# ✅ — one use case, one direct implementation
-class EmailNotifier:
-    def send(self, recipient: str, subject: str, body: str) -> None: ...
-
-
-# ❌ — abstract machinery for a single concrete thing
-class BaseNotifier(ABC):
-    @abstractmethod
-    def send(self, recipient: str, subject: str, body: str) -> None: ...
-
-
-class NotifierFactory:
-    def create(self, kind: str) -> BaseNotifier: ...
-```
-
 The rule of thumb: **if you can't point to two distinct call sites that would benefit from a shared abstraction, don't create one.**
 
 ### Propose abstractions when duplication appears
@@ -925,30 +718,4 @@ For each option, describe:
 - **What you gain** — less duplication, easier extension, better testability, clearer intent, etc.
 - **What it costs** — added indirection, migration effort, increased surface area, etc.
 
-**Example options to consider and explain:**
-
-| Abstraction | When it helps |
-|---|---|
-| Shared base class | Two classes share state and behaviour that will evolve together |
-| Protocol / interface | Two classes share a contract but have unrelated implementations |
-| Helper function | Two call sites share a stateless algorithm |
-| Parametrised class | One class can cover both cases with a configuration argument |
-| Strategy pattern | The differing part is a behaviour that may grow into more variants |
-
 Present the options clearly, recommend one, and explain the reasoning — then wait for confirmation before proceeding. The user decides; you advise.
-
----
-
-## Common Pitfalls
-
-Most pitfalls below are caught by the ruff rules from the "Linting — ruff" section. If `make lint` reports one of them, fix the code — do not suppress the rule. They are listed here so you understand *why* the rule exists:
-
-| Pitfall | Ruff rule | Why it is a problem |
-|---|---|---|
-| `datetime.utcnow()` | `DTZ003` | Returns a naive datetime without timezone. Use `datetime.now(tz=UTC)` |
-| Mutable default argument (`def f(x: list = [])`) | `B006` | The default object is created once and shared across all calls. Use `None` and create the object inside |
-| `assert` for runtime validation | `S101` | Stripped when Python runs with `-O`. Raise an explicit exception instead |
-| Relative imports (`from .models import User`) | `TID252` | Only absolute imports are allowed (see Import Sorting) |
-| `value == None` | `E711` | Compare with `is None` / `is not None` |
-| Bare `except Exception` in business logic | `BLE001` | Catch the specific exception; the catch-all is allowed only as a safety net at a boundary (see Exception Handling) |
-| `# type: ignore` without a code or explanation | `PGH003` | Always give an error code and a justification (see Linting — ruff) |
