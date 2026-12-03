@@ -776,7 +776,7 @@ This project follows a lightweight Git Flow with five branch types:
 | `master` / `main` | Production-ready code only. Never commit directly. |
 | `develop` | Integration branch. All completed features merge here. |
 | `feature/xxx` | New functionality. Branch off `develop`, merge back into `develop`. |
-| `hotfix/xxx` | Urgent fix of production code. Branch off `master` / `main`, merge back into `master` / `main` and into `develop` (if it exists). |
+| `hotfix/xxx` | Urgent fix. Branch off `develop` and merge back into `develop` through a pull request, exactly like `feature/xxx`; the prefix only marks urgency. |
 | `experiment/xxx` | Exploratory or throwaway work. No merge guarantees. |
 
 **Branch names** are English, lowercase, kebab-case after the prefix: `feature/add-email-validation`, `hotfix/fix-payment-timeout`. No spaces, underscores, or Cyrillic.
