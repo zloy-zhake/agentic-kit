@@ -116,11 +116,11 @@ Keep targets short, composable, and documented with a `##` comment. Targets acce
 
 ```makefile
 .PHONY: test
-test:  ## Run tests (pass extra pytest args via ARGS="...")
+test:  ## Запустить тесты (доп. аргументы pytest — через ARGS="...")
 	poetry run pytest --cov=src --cov-report=term-missing $(ARGS)
 
 .PHONY: help
-help:  ## Show available targets
+help:  ## Показать доступные цели
 	@grep --extended-regexp '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
 		| awk 'BEGIN {FS = ":.*?## "}; {printf "%-15s %s\n", $$1, $$2}'
 ```
@@ -148,31 +148,31 @@ IMAGE ?= myproject
 TAG ?= $(shell git rev-parse --short HEAD)
 
 .PHONY: docker-build
-docker-build:  ## Build the runtime image, tagged with the Git commit
+docker-build:  ## Собрать рабочий образ с тегом из коммита Git
 	docker build --tag $(IMAGE):$(TAG) .
 
 .PHONY: docker-up
-docker-up:  ## Start all services in detached mode
+docker-up:  ## Запустить все сервисы в фоновом режиме
 	docker compose up --detach --build
 
 .PHONY: docker-down
-docker-down:  ## Stop and remove containers and networks (volumes are kept)
+docker-down:  ## Остановить и удалить контейнеры и сети (тома сохраняются)
 	docker compose down --remove-orphans
 
 .PHONY: docker-clean
-docker-clean:  ## DESTRUCTIVE: also remove volumes (database data is lost)
+docker-clean:  ## ОПАСНО: удалить также тома (данные БД будут потеряны)
 	docker compose down --volumes --remove-orphans
 
 .PHONY: docker-logs
-docker-logs:  ## Follow logs from all running containers
+docker-logs:  ## Следить за логами всех запущенных контейнеров
 	docker compose logs --follow
 
 .PHONY: docker-shell
-docker-shell:  ## Open an interactive shell inside the app container
+docker-shell:  ## Открыть интерактивную оболочку в контейнере приложения
 	docker compose exec app bash
 
 .PHONY: docker-test
-docker-test:  ## Run the test suite inside Docker (mirrors CI)
+docker-test:  ## Запустить тесты внутри Docker (как в CI)
 	docker build --target test --tag $(IMAGE):test .
 	docker run --rm $(IMAGE):test poetry run pytest --cov=src --cov-report=term-missing
 ```
@@ -215,8 +215,8 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-    # Add a named volume if the data must survive `make docker-down`;
-    # the data path depends on the image version — check the image documentation.
+    # Если данные должны переживать `make docker-down`, добавьте именованный том;
+    # путь к данным зависит от версии образа — смотрите документацию образа.
 ```
 
 Provide a `.env.example` file with all required keys and placeholder values — this is the contract for anyone setting up the project:
@@ -246,11 +246,11 @@ Tests run in a dedicated `test` stage of the `Dockerfile` (see below): the runti
 
 ```dockerfile
 # syntax=docker/dockerfile:1
-# Placeholders: replace with the looked-up latest stable versions (see "Dependency versions")
+# Плейсхолдеры: заменить найденными актуальными стабильными версиями (см. "Dependency versions")
 ARG PYTHON_VERSION=<latest-stable-3.15.x>
 ARG POETRY_VERSION=<latest-stable-poetry>
 
-# --- builder: the only place that needs Poetry and build tools ---
+# --- builder: единственное место, где нужны Poetry и инструменты сборки ---
 FROM python:${PYTHON_VERSION}-slim-bookworm AS builder
 ARG POETRY_VERSION
 ENV POETRY_VIRTUALENVS_IN_PROJECT=true \
@@ -258,20 +258,20 @@ ENV POETRY_VIRTUALENVS_IN_PROJECT=true \
 WORKDIR /app
 RUN pip install --no-cache-dir poetry==${POETRY_VERSION}
 
-# Dependencies layer: cached until pyproject.toml / poetry.lock change
+# Слой с зависимостями: кешируется, пока не меняются pyproject.toml и poetry.lock
 COPY pyproject.toml poetry.lock ./
 RUN poetry install --no-ansi --only=main --no-root
 
-# Copy sources after dependencies to maximise cache reuse, then install the project
+# Исходники копируем после зависимостей, чтобы не сбрасывать кеш, затем ставим сам проект
 COPY src/ ./src/
 RUN poetry install --no-ansi --only=main
 
-# --- test: dev dependencies and tests; never ends up in the runtime image ---
+# --- test: dev-зависимости и тесты; в рабочий образ не попадает ---
 FROM builder AS test
 RUN poetry install --no-ansi --with=dev
 COPY tests/ ./tests/
 
-# --- runtime: no Poetry, non-root user ---
+# --- runtime: без Poetry, от непривилегированного пользователя ---
 FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -410,7 +410,7 @@ Run via `make lint` (check) and `make format` (auto-fix).
 Do not introduce code that produces ruff warnings. If a rule must be suppressed, add an inline comment with justification:
 
 ```python
-result = eval(expr)  # noqa: S307 — input is validated upstream
+result = eval(expr)  # noqa: S307 — ввод валидируется выше по стеку
 ```
 
 ---
@@ -419,6 +419,7 @@ result = eval(expr)  # noqa: S307 — input is validated upstream
 
 - Write docstrings for **every** function, method, and class.
 - **Language: Russian.**
+- **Scope: all project files**, not only Python — comments in `Dockerfile`, `Makefile` (including the `##` help text shown by `make help`), YAML, SQL, and shell scripts are also written in Russian. Identifiers, code, and technical markers (`# noqa`, `# type: ignore`, `# syntax=...`, `Args:`, `Returns:`, CLI flags) stay in English. Annotations in this template that explain an example to the reader (`# ✅`, `# ❌`, file-name labels such as `# .env`) are not part of the example and are not copied into a project.
 - **Format: Google Docstring style.**
 - Explain **why** the code does what it does, not just what.
 - Add inline comments for anything non-obvious or unexpected.
@@ -551,7 +552,7 @@ except PaymentGatewayError as e:
 
 # ✅ — explicit fallback with a comment explaining why it's safe
 except KeyError:
-    return default_value  # key is optional; absence is a valid state
+    return default_value  # ключ необязателен; его отсутствие — допустимое состояние
 
 # ❌ — log and re-raise in an intermediate layer: every layer above logs it again
 except PaymentGatewayError:
