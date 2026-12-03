@@ -328,7 +328,7 @@ CMD ["python", "-m", "myproject"]
 
 `.dockerignore` keeps secrets and junk out of the build context. Without it, a single `COPY . .` would bake `.env` into an image layer, and any change in a cache directory would invalidate the build cache:
 
-```
+```text
 .git
 .venv
 .env
