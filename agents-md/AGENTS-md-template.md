@@ -500,6 +500,19 @@ check: lint test  ## Полная проверка перед завершени
 
 ---
 
+## Languages
+
+| What | Language |
+|---|---|
+| Replies to the user in chat | Russian |
+| Docstrings, comments in all project files, log messages, **exception messages**, commit messages | Russian |
+| Identifiers (variables, functions, classes, modules) and all code | English |
+| Docstring section names (`Args:`, `Returns:`, `Raises:`) and technical markers (`# noqa`, `# type: ignore`) | English |
+
+Exception messages are Russian because they end up in logs and tracebacks next to Russian log messages.
+
+---
+
 ## Documentation
 
 - Write docstrings for **every** function, method, and class.
@@ -575,7 +588,7 @@ In general, never catch bare `Exception` or `BaseException` — always name the 
 try:
     response = client.get(url=url, timeout=5)
 except httpx.TimeoutException as e:
-    raise ExternalServiceError("Request timed out") from e
+    raise ExternalServiceError("Таймаут запроса") from e
 
 # ❌ — swallows everything, hides bugs
 try:
@@ -628,12 +641,12 @@ Every `except` block must do one of the following. A bare `pass` is never accept
 ```python
 # ✅ — handled finally: logged once, execution continues with a fallback
 except ValueError as e:
-    logger.error(msg="Invalid input, default is used", extra={"error": str(e)})
+    logger.error(msg="Некорректный ввод, используется значение по умолчанию", extra={"error": str(e)})
     return default_value
 
 # ✅ — passed up with context, no log in this layer
 except PaymentGatewayError as e:
-    raise PaymentError("Charge failed") from e
+    raise PaymentError("Не удалось списать оплату") from e
 
 # ✅ — explicit fallback with a comment explaining why it's safe
 except KeyError:
@@ -660,13 +673,13 @@ Use `raise ... from` to keep the original traceback when wrapping exceptions:
 try:
     data = json.loads(s=raw)
 except json.JSONDecodeError as e:
-    raise ConfigurationError("Invalid config format") from e
+    raise ConfigurationError("Неверный формат конфигурации") from e
 
 # ❌ — original traceback is lost
 try:
     data = json.loads(s=raw)
 except json.JSONDecodeError:
-    raise ConfigurationError("Invalid config format")
+    raise ConfigurationError("Неверный формат конфигурации")
 ```
 
 ### Use custom exception classes
