@@ -21,9 +21,11 @@ Do not make assumptions to avoid asking — a wrong assumption costs more to fix
 A task is finished only when `make check` (linters plus tests) passes without errors. Before reporting a task as done, run it and read its output.
 
 - If something fails, say so and show the failing output. Never present the work as done.
-- Never mask a failure to get a green run: do not skip or delete tests, lower the coverage threshold, weaken the lint or mypy configuration, or add `# noqa` / `# type: ignore` just to silence a check.
-- If a check was already failing before your changes, report that separately instead of hiding it or silently fixing unrelated code.
+- Never mask a failure to get a green run: do not skip or delete tests, lower the coverage threshold, weaken the lint or mypy configuration, or add `# noqa` / `# type: ignore` just to silence a check. A suppression is acceptable only with a justification, following the format in "Linting — ruff", and every such case must be listed in your report.
+- If a check was already failing before your changes, report that separately instead of hiding it or silently fixing unrelated code. To tell old failures from your own, when the task touches code, run `make check` before your first edit and keep that result. The task is then done when your changes add no new failures and every pre-existing one is listed in the report; state explicitly that `make check` is not fully green.
 - If you could not run a check, say so explicitly rather than assuming it would pass.
+- If you changed the `Dockerfile`, `compose.yaml`, `.dockerignore`, `pyproject.toml`, or `poetry.lock`, `make check` does not verify the image build: also run `make docker-build` and `make docker-test`, or say explicitly that you could not (for example, Docker is unavailable).
+- Integration tests are not part of `make check`. If the code you changed is covered by them, run them too when the environment allows it; if it does not (no network, no access to the external service), say explicitly in your report that they were not run.
 
 ---
 
