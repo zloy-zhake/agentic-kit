@@ -953,7 +953,7 @@ git commit --message "исправлять баги"
 
 - **One pull request — one logical change.** It targets `develop` (or `main` if `develop` does not exist) and comes from a `feature/xxx` or `hotfix/xxx` branch.
 - **Title and description are in Russian.** The title follows the same rules as a commit subject. The description says what changed, why, and how to verify it.
-- **Before opening:** `make check` is green and the branch is up to date with its base branch.
+- **Before opening:** `make check` is green and the branch is up to date with its base branch. Bring it up to date by **merging** the base branch into it (after `git fetch`); do not rebase commits that have already been pushed.
 - **Push and open pull requests only when the user asks.** Never merge a pull request yourself — merging is the user's decision.
 
 ---
