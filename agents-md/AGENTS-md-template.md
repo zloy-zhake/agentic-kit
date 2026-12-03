@@ -52,14 +52,17 @@ poetry run <cmd>            # run a command inside the venv
 
 ### Dependency versions
 
-Use the **latest stable release** of every dependency, build tool, and base image. Never use pre-release versions: alpha, beta, release candidate, or dev builds.
+When a dependency, build tool, or base image is first introduced into the project, use its **latest stable release at that moment**. Never use pre-release versions: alpha, beta, release candidate, or dev builds.
 
-- `poetry add <pkg>` picks the latest stable version by default — never pass `--allow-prereleases`.
-- Check for stale versions with `poetry show --outdated` and update with `poetry update`.
+**Raising a version later is a decision for the user.** Once a version is in the project, do not bump it on your own — not a library, not Python, not Poetry, not an image tag. A bump can change behavior, break compatibility, or (for databases and other stateful services) make existing data unusable. Propose it with a short justification and wait for confirmation. Security fixes are no exception: report them and ask.
+
+- `poetry add <pkg>` picks the latest stable version by default — never pass `--allow-prereleases`. It picks the latest version **compatible with the project's `python` constraint**, which may be older than the newest release. After adding, compare the chosen version with the newest release on PyPI (the source of truth, see below); if they differ, report it instead of accepting it silently.
+- To see what is stale, run `poetry show --outdated` and report the result. Do not run `poetry update` or edit pins without agreement.
 - The rule covers Python itself, Poetry, and Docker image tags (see the Docker section), not only libraries from `pyproject.toml`.
 - Look up the current version in its source of truth (PyPI, the image registry, the project's release page) — never take it from memory or from examples. Placeholders such as `<latest-stable-version>` must be replaced with a looked-up value before use.
 - If the current version cannot be looked up (no network access, registry unreachable), stop and ask the user. Do not substitute a version "from memory" or leave a placeholder in place.
-- If the latest stable release breaks something or conflicts with another dependency, report it and discuss it separately instead of pinning an older version on your own.
+- If the latest stable release breaks something or conflicts with another dependency at introduction time, report it and discuss it separately instead of pinning an older version on your own.
+- If the version chosen by `poetry add` differs from the latest one, do not continue work that depends on that library until the user answers, and list the resulting changes to `pyproject.toml` and `poetry.lock` in your report.
 
 ---
 
@@ -186,19 +189,19 @@ Tests run in a dedicated `test` stage of the `Dockerfile` (see below): the runti
 
 ### Dockerfile conventions
 
-- **Pin the base image to a patch version** (`<python-patch-version>-slim`), not to a moving tag like `<python-minor-version>-slim`, and never `latest`. Use the `slim` variant without a distribution codename (no `-bookworm` and the like): the OS release then follows the current stable Debian of the official image instead of going stale; the trade-off is that the OS layer may change between rebuilds. Pin by digest (`@sha256:...`) only if strict reproducibility is required — a digest stops receiving security patches until you bump it.
-- **Keep pins fresh.** A pin nobody updates goes stale. Use the latest stable version (see "Dependency versions") and automate bumps with Renovate or Dependabot.
+- **Pin the base image to a patch version** (`<latest-stable-version>-slim`, full `X.Y.Z`), not to a moving tag with only the minor version, and never `latest`. Use the `slim` variant without a distribution codename (no `-bookworm` and the like): the OS release then follows the current stable Debian of the official image instead of going stale; the trade-off is that the OS layer may change between rebuilds. Pin by digest (`@sha256:...`) only if strict reproducibility is required — a digest stops receiving security patches until you bump it. The same applies to images in `compose.yaml` (for example `postgres`): pin the most specific version tag the image offers (`X.Y.Z`, or `X.Y` for PostgreSQL), never a major-only tag such as `17`.
+- **Pins are bumped by agreement.** A pin nobody revisits goes stale, but bumping it is the user's decision (see "Dependency versions"). Bumps may be automated with Renovate or Dependabot only as pull requests that the user reviews and merges.
 - **Multi-stage build.** Poetry and build tools live only in the `builder` stage; the runtime image gets the ready virtual environment and has no Poetry. This keeps the image small and avoids permission problems with Poetry's cache and venv under a non-root user.
 - **Dependencies in a separate layer** before the source code, so the cache is not invalidated on every code change. Install with `--no-root` first (the sources are not copied yet), then install the project itself after `COPY src/`.
-- **Pin Poetry.** `pip install poetry==<version>` in the `builder` stage is the only allowed `pip install`. Use the latest stable Poetry and keep it in sync with the local one.
+- **Pin Poetry.** `pip install poetry==<latest-stable-version>` in the `builder` stage is the only allowed `pip install`. Use the latest stable Poetry at project creation. If the pinned version differs from the local one, report it; do not change either side without agreement.
 - **Run as a non-root user**, with a fixed UID and `COPY --chown`; `USER` goes last, right before `CMD`.
 - **Always have a `.dockerignore`.**
 
 ```dockerfile
 # syntax=docker/dockerfile:1
 # Плейсхолдеры: заменить найденными актуальными стабильными версиями (см. "Dependency versions")
-ARG PYTHON_VERSION=<latest-stable-python>
-ARG POETRY_VERSION=<latest-stable-poetry>
+ARG PYTHON_VERSION=<latest-stable-version>
+ARG POETRY_VERSION=<latest-stable-version>
 
 # --- builder: единственное место, где нужны Poetry и инструменты сборки ---
 FROM python:${PYTHON_VERSION}-slim AS builder
