@@ -555,7 +555,7 @@ Every exception is logged **exactly once**: at the place where it is finally han
 
 Every `except` block must do one of the following. A bare `pass` is never acceptable.
 
-1. **Handle it finally** — log once and continue with a meaningful fallback (or stop safely).
+1. **Handle it finally** — log once and continue with a meaningful fallback (or stop safely). At a boundary, log once and re-raise instead (see the last paragraph of this section).
 2. **Pass it up** — a bare `raise`, or wrap it with `raise ... from e` to add context. **Do not log** in an intermediate layer: the context travels in the exception chain, and whoever handles it finally logs it with `exc_info=True`.
 3. **Return an explicit fallback** for an expected state that needs no log — with a comment explaining why it is safe.
 
