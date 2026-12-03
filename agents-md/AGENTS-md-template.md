@@ -635,7 +635,11 @@ def process_payment(order_id: int) -> None:
     except PaymentGatewayError:
         # Граница: логируем здесь один раз. Пробрасываем, только чтобы очередь
         # пометила задачу неудачной и сделала retry; выше по стеку не логируем.
-        logger.error(msg="Ошибка платёжного шлюза", extra={"order_id": order_id})
+        logger.error(
+            msg="Ошибка платёжного шлюза",
+            extra={"order_id": order_id},
+            exc_info=True,
+        )
         raise
     except Exception:  # noqa: BLE001  # страховочный обработчик на границе
         # Непредвиденная ошибка — логируем с трейсбеком и пробрасываем дальше,
@@ -662,8 +666,11 @@ Every `except` block must do one of the following. A bare `pass` is never accept
 
 ```python
 # ✅ — handled finally: logged once, execution continues with a fallback
-except ValueError as e:
-    logger.error(msg="Некорректный ввод, используется значение по умолчанию", extra={"error": str(e)})
+except ValueError:
+    logger.error(
+        msg="Некорректный ввод, используется значение по умолчанию",
+        exc_info=True,
+    )
     return default_value
 
 # ✅ — passed up with context, no log in this layer
