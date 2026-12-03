@@ -827,9 +827,12 @@ Don't let changes pile up into one large commit. Commit as you complete logical 
 Never bypass safeguards or rewrite shared history. If one of these seems necessary, stop and ask the user — do not decide on your own.
 
 - **Never skip checks:** no `--no-verify` on `git commit` or `git push`. A failing check or linter means the problem must be fixed, not bypassed.
-- **Never force-push:** no `git push --force` (or `--force-with-lease`), especially to `master`/`main` and `develop`.
+- **Never force-push:** no `git push --force` or `--force-with-lease`, and no forced refspec such as `git push origin +branch` — especially to `master`/`main` and `develop`.
 - **Never rewrite published history:** no `git commit --amend`, `git rebase`, or `git reset` on commits that have already been pushed. Amending is allowed only for a local, unpushed commit.
-- **Never discard uncommitted work silently:** no `git reset --hard`, `git clean --force`, or `git restore .` without the user's explicit confirmation.
+- **Never delete remote references or unmerged branches on your own:** no `git push --delete`, `git push origin :branch`, or `git branch --delete --force` for a branch that was pushed or holds unmerged commits.
+- **Never discard uncommitted work silently, by any command.** Anything that irreversibly throws away uncommitted changes needs the user's explicit confirmation — for example `git reset --hard`, `git clean --force`, `git restore <path>` / `git restore .`, `git checkout -- <path>` / `git checkout .`, `git stash drop` / `git stash clear`, `git switch --discard-changes`. Saving the work first (a commit or `git stash push`) is fine.
+
+The lists above are examples, not an exhaustive whitelist: the rule is about the **effect** of a command, not its name. If a command can destroy work or rewrite shared history and is not listed, treat it the same way.
 
 ```bash
 # ✅ — a check failed: fix the cause, then make a new commit
@@ -840,6 +843,8 @@ git commit --message "исправлена ошибка типизации в Us
 git commit --no-verify --message "исправления"
 git commit --amend            # on an already pushed commit
 git push --force
+git push origin +main         # forced update via refspec
+git checkout -- .             # discards uncommitted changes
 ```
 
 ### Each commit must be meaningful
