@@ -603,7 +603,7 @@ Exceptions must be handled in the safest, most explicit manner possible. Reliabi
 
 ### Always catch specific exceptions
 
-In general, never catch bare `Exception` or `BaseException` — always name the specific exception type you expect. The only two legitimate uses of a bare `Exception` catch are: (a) a top-level boundary that immediately re-raises or logs with full context, and (b) a safety-net handler at the end of a critical path, which is covered in the next section.
+In general, never catch bare `Exception` or `BaseException` — always name the specific exception type you expect. The one legitimate use of a bare `Exception` catch is a safety-net handler at the end of a critical-path boundary (entry point, worker, request handler), covered in the next section.
 
 ```python
 # ✅
