@@ -469,7 +469,7 @@ extend-select = ["I", "B", "S", "DTZ", "TID", "BLE", "UP", "PGH"]
 ban-relative-imports = "all"  # по умолчанию запрещены только относительные импорты из родителей
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]  # assert в тестах — норма
+"tests/**" = ["S101", "S105", "S106"]  # assert и тестовые «пароли» в данных — норма
 ```
 
 ### Formatting — ruff format
