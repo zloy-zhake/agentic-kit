@@ -52,19 +52,19 @@ When running shell commands, always prefer long option names (starting with `--`
 ```bash
 # ✅ — intent is immediately clear
 pytest --verbose --exitfirst --cov=src --cov-report=term-missing
-isort --check-only --diff .
-ruff check --fix .
+ruff format --check --diff .
+ruff check --quiet --fix .
 git commit --message "добавлена валидация email"
 git switch --create feature/add-email-validation
 
 # ❌ — requires mental decoding
 pytest -v -x --cov=src
-isort -c --diff .
+ruff check -q --fix .
 git commit -m "добавлена валидация email"
 git switch -c feature/add-email-validation
 ```
 
-This applies to all CLI tools used in the project: `pytest`, `mypy`, `ruff`, `isort`, `git`, `poetry`, and any others. If a flag has no long form, use the short one and add a comment explaining it.
+This applies to all CLI tools used in the project: `pytest`, `mypy`, `ruff`, `git`, `poetry`, and any others. If a flag has no long form, use the short one and add a comment explaining it.
 
 ---
 
@@ -81,8 +81,8 @@ Rule of thumb: if you are about to run the same command a second time, or it wil
 ```bash
 make install       # install all dependencies (poetry install)
 make test          # run the test suite
-make lint          # run all linters (ruff, mypy, isort)
-make format        # auto-format and sort imports
+make lint          # run all checks without changing files (ruff, mypy)
+make format        # auto-format and sort imports (ruff)
 make run           # start the application
 make clean         # remove build artifacts and caches
 ```
@@ -344,10 +344,18 @@ poetry run mypy .
 
 Run via `make lint`. All code must pass with zero errors. Avoid `# type: ignore` — if truly necessary, add a comment explaining why.
 
-### Import Sorting — isort
+### Import Sorting — ruff
+
+Imports are sorted by ruff's isort-compatible `I` rules; the separate `isort` tool is **not** used. Enable the rules in `pyproject.toml`:
+
+```toml
+[tool.ruff.lint]
+# `I` добавляет сортировку импортов (замена isort) к правилам по умолчанию
+extend-select = ["I"]
+```
 
 ```bash
-poetry run isort .
+poetry run ruff check --select I --fix .
 ```
 
 Run via `make format` (sorting) and `make lint` (check). Import order: **standard library → third-party → local**. Always use absolute imports — relative imports are not allowed.
@@ -410,6 +418,30 @@ Do not introduce code that produces ruff warnings. If a rule must be suppressed,
 
 ```python
 result = eval(expr)  # noqa: S307  # ввод валидируется выше по стеку
+```
+
+### Formatting — ruff format
+
+Code is formatted by `ruff format` — it is the only formatter in the project; Black and other formatters are not used. Formatting options (line length, quote style) live in `pyproject.toml` under `[tool.ruff]`. Do not format by hand or debate style: run the formatter.
+
+```bash
+poetry run ruff format .                 # format files
+poetry run ruff format --check --diff .  # check without changing files
+```
+
+`make format` applies import sorting and formatting; `make lint` only checks, so it is safe to run in CI:
+
+```makefile
+.PHONY: format
+format:  ## Отформатировать код и отсортировать импорты (ruff)
+	poetry run ruff check --select I --fix .
+	poetry run ruff format .
+
+.PHONY: lint
+lint:  ## Все проверки без изменения файлов (ruff, mypy)
+	poetry run ruff check .
+	poetry run ruff format --check .
+	poetry run mypy .
 ```
 
 ---
