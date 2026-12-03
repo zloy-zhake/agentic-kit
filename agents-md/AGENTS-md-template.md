@@ -143,7 +143,7 @@ Images built for delivery with `make docker-build` are tagged with the current G
 Never bake secrets into the image. Pass them through a `.env` file that is **never committed** (add it to `.gitignore`). Docker Compose picks it up automatically:
 
 ```bash
-# .env  (local only, not committed)
+# .env  (только локально, не коммитится)
 DATABASE_URL=postgresql://user:password@db:5432/myproject
 SECRET_KEY=your-secret-key
 POSTGRES_USER=user
@@ -179,13 +179,15 @@ services:
 Provide a `.env.example` file with all required keys and placeholder values — this is the contract for anyone setting up the project:
 
 ```bash
-# .env.example  (committed)
-DATABASE_URL=postgresql://user:password@db:5432/myproject
+# .env.example  (коммитится)
+DATABASE_URL=postgresql://user:changeme@db:5432/myproject
 SECRET_KEY=changeme
 POSTGRES_USER=user
 POSTGRES_PASSWORD=changeme
 POSTGRES_DB=myproject
 ```
+
+If `.env` is missing, ask the user. Do not create it yourself, not even by copying `.env.example`: the services would start with placeholder secrets and hide the missing configuration.
 
 ### Running tests inside Docker
 
@@ -202,7 +204,6 @@ Tests run in a dedicated `test` stage of the `Dockerfile` (see below): the runti
 - **Always have a `.dockerignore`.**
 
 ```dockerfile
-# syntax=docker/dockerfile:1
 # Плейсхолдеры: заменить найденными актуальными стабильными версиями (см. "Dependency versions")
 ARG PYTHON_VERSION=<latest-stable-version>
 ARG POETRY_VERSION=<latest-stable-version>
@@ -243,20 +244,21 @@ CMD ["python", "-m", "myproject"]
 
 `runtime` is the last stage, so a plain `docker build` produces it; `--target test` selects the test stage. `PYTHONUNBUFFERED=1` makes sure log output reaches the container logs immediately.
 
-`.dockerignore` keeps secrets and junk out of the build context. Without it, a single `COPY . .` would bake `.env` into an image layer, and any change in a cache directory would invalidate the build cache:
+`.dockerignore` keeps secrets and junk out of the build context. Without it, a single `COPY . .` would bake `.env` into an image layer, and any change in a cache directory would invalidate the build cache.
+
+Use an **allowlist**: ignore everything, then re-include only what the `Dockerfile` actually copies. This way secrets and any new junk directory are excluded by default and there is no list of folders to maintain. Docker matches patterns from the context root only, so caches nested inside re-included directories need a `**/` prefix; later lines override earlier ones, so they go last:
 
 ```text
-.git
-.venv
-.env
-.env.*
-!.env.example
-__pycache__
-*.pyc
-.pytest_cache
-.mypy_cache
-.ruff_cache
+*
+!pyproject.toml
+!poetry.lock
+!src/
+!tests/
+**/__pycache__
+**/*.pyc
 ```
+
+If the `Dockerfile` starts copying another path, add a matching `!` line.
 
 ---
 
@@ -365,7 +367,7 @@ Code is formatted by `ruff format` — it is the only formatter in the project; 
 | Identifiers (variables, functions, classes, modules) and all code | English |
 | Docstring section names (`Args:`, `Returns:`, `Raises:`) and technical markers (`# noqa`, `# type: ignore`) | English |
 
-**Scope: all project files**, not only Python — comments in `Dockerfile`, `Makefile` (including the `##` help text shown by `make help`), YAML, SQL, and shell scripts are also written in Russian. Technical markers (`# noqa`, `# type: ignore`, `# syntax=...`, `Args:`, `Returns:`, CLI flags) stay in English.
+**Scope: all project files**, not only Python — comments in `Dockerfile`, `Makefile` (including the `##` help text shown by `make help`), YAML, SQL, and shell scripts are also written in Russian. Technical markers (`# noqa`, `# type: ignore`, `Args:`, `Returns:`, CLI flags) stay in English.
 
 Exception messages are Russian because they end up in logs and tracebacks next to Russian log messages.
 
