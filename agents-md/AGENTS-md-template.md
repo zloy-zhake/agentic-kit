@@ -276,7 +276,7 @@ Tests run in a dedicated `test` stage of the `Dockerfile` (see below): the runti
 
 ### Dockerfile conventions
 
-- **Pin the base image to a patch version** (`<python-patch-version>-slim-bookworm`), not to a moving tag like `<python-minor-version>-slim`, and never `latest`. Pin by digest (`@sha256:...`) only if strict reproducibility is required — a digest stops receiving security patches until you bump it.
+- **Pin the base image to a patch version** (`<python-patch-version>-slim`), not to a moving tag like `<python-minor-version>-slim`, and never `latest`. Use the `slim` variant without a distribution codename (no `-bookworm` and the like): the OS release then follows the current stable Debian of the official image instead of going stale; the trade-off is that the OS layer may change between rebuilds. Pin by digest (`@sha256:...`) only if strict reproducibility is required — a digest stops receiving security patches until you bump it.
 - **Keep pins fresh.** A pin nobody updates goes stale. Use the latest stable version (see "Dependency versions") and automate bumps with Renovate or Dependabot.
 - **Multi-stage build.** Poetry and build tools live only in the `builder` stage; the runtime image gets the ready virtual environment and has no Poetry. This keeps the image small and avoids permission problems with Poetry's cache and venv under a non-root user.
 - **Dependencies in a separate layer** before the source code, so the cache is not invalidated on every code change. Install with `--no-root` first (the sources are not copied yet), then install the project itself after `COPY src/`.
@@ -291,7 +291,7 @@ ARG PYTHON_VERSION=<latest-stable-3.15.x>
 ARG POETRY_VERSION=<latest-stable-poetry>
 
 # --- builder: единственное место, где нужны Poetry и инструменты сборки ---
-FROM python:${PYTHON_VERSION}-slim-bookworm AS builder
+FROM python:${PYTHON_VERSION}-slim AS builder
 ARG POETRY_VERSION
 ENV POETRY_VIRTUALENVS_IN_PROJECT=true \
     POETRY_NO_INTERACTION=1
@@ -312,7 +312,7 @@ RUN poetry install --no-ansi --with=dev
 COPY tests/ ./tests/
 
 # --- runtime: без Poetry, от непривилегированного пользователя ---
-FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime
+FROM python:${PYTHON_VERSION}-slim AS runtime
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PATH="/app/.venv/bin:$PATH"
