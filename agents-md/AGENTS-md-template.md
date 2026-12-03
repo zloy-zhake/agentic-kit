@@ -406,10 +406,10 @@ poetry run ruff check . --fix   # auto-fix safe issues
 
 Run via `make lint` (check) and `make format` (auto-fix).
 
-Do not introduce code that produces ruff warnings. If a rule must be suppressed, add an inline comment with justification:
+Do not introduce code that produces ruff warnings. If a rule must be suppressed, add an inline comment with justification. Always put the justification in a **separate trailing comment** after two spaces (`# noqa: CODE  # justification`, same for `# type: ignore[code]`), never as free text right after the codes — tools may not parse it and report an invalid directive:
 
 ```python
-result = eval(expr)  # noqa: S307 — ввод валидируется выше по стеку
+result = eval(expr)  # noqa: S307  # ввод валидируется выше по стеку
 ```
 
 ---
@@ -938,5 +938,5 @@ if value is None:
 result = legacy_func()  # type: ignore
 
 # ✅
-result = legacy_func()  # type: ignore[return-value] — legacy_func стороннее, возвращает Any
+result = legacy_func()  # type: ignore[return-value]  # legacy_func стороннее, возвращает Any
 ```
