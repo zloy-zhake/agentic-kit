@@ -346,13 +346,7 @@ Run via `make lint`. All code must pass with zero errors. Avoid `# type: ignore`
 
 ### Import Sorting — ruff
 
-Imports are sorted by ruff's isort-compatible `I` rules; the separate `isort` tool is **not** used. Enable the rules in `pyproject.toml`:
-
-```toml
-[tool.ruff.lint]
-# `I` добавляет сортировку импортов (замена isort) к правилам по умолчанию
-extend-select = ["I"]
-```
+Imports are sorted by ruff's isort-compatible `I` rules (enabled in the rule set described in "Linting — ruff"); the separate `isort` tool is **not** used.
 
 ```bash
 poetry run ruff check --select I --fix .
@@ -418,6 +412,23 @@ Do not introduce code that produces ruff warnings. If a rule must be suppressed,
 
 ```python
 result = eval(expr)  # noqa: S307  # ввод валидируется выше по стеку
+```
+
+The enabled rule set lives in `pyproject.toml` and is the **source of truth** for what ruff enforces. It already covers most of the pitfalls listed at the end of this file, so they do not need to be re-checked by hand:
+
+```toml
+[tool.ruff.lint]
+# I — сортировка импортов (вместо isort), B — типичные ошибки (в том числе изменяемые
+# аргументы по умолчанию), S — безопасность (bandit), DTZ — datetime без часового пояса,
+# TID — запрет относительных импортов, BLE — слепой except, UP — современный синтаксис,
+# PGH — запрет «голых» noqa и type: ignore
+extend-select = ["I", "B", "S", "DTZ", "TID", "BLE", "UP", "PGH"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"  # по умолчанию запрещены только относительные импорты из родителей
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # assert в тестах — норма
 ```
 
 ### Formatting — ruff format
@@ -532,7 +543,7 @@ except Exception:
 
 ### Catch-all handler in critical paths
 
-This is the one deliberate exception to the rule above. In code that is critical to the project's reliability — entry points, background workers, request handlers, scheduled jobs — add a bare `Exception` catch at the very end of the handler, after all specific exceptions. Its sole purpose is to ensure nothing escapes silently. It must always log the full traceback and either re-raise or perform a safe shutdown/recovery action.
+This is the one deliberate exception to the rule above. In code that is critical to the project's reliability — entry points, background workers, request handlers, scheduled jobs — add a bare `Exception` catch at the very end of the handler, after all specific exceptions. Its sole purpose is to ensure nothing escapes silently. It must always log the full traceback and either re-raise or perform a safe shutdown/recovery action. Ruff's `BLE001` flags this catch, so suppress it explicitly with a justification (`# noqa: BLE001  # justification`).
 
 ```python
 # ✅ — critical path (a boundary: background job) with a safety net at the end
@@ -548,7 +559,7 @@ def process_payment(order_id: int) -> None:
         # пометила задачу неудачной и сделала retry; выше по стеку не логируем.
         logger.error(msg="Ошибка платёжного шлюза", extra={"order_id": order_id})
         raise
-    except Exception:
+    except Exception:  # noqa: BLE001  # страховочный обработчик на границе
         # Непредвиденная ошибка — логируем с трейсбеком и пробрасываем дальше,
         # чтобы очередь могла среагировать корректно.
         logger.critical(
@@ -897,78 +908,14 @@ Present the options clearly, recommend one, and explain the reasoning — then w
 
 ## Common Pitfalls
 
-**Don't use `datetime.utcnow()`** — it returns a naive datetime with no timezone info. Use `datetime.now(UTC)` instead:
+Most pitfalls below are caught by the ruff rules from the "Linting — ruff" section. If `make lint` reports one of them, fix the code — do not suppress the rule. They are listed here so you understand *why* the rule exists:
 
-```python
-# ❌
-from datetime import datetime
-
-now = datetime.utcnow()
-
-# ✅
-from datetime import datetime, UTC
-
-now = datetime.now(tz=UTC)
-```
-
-**Don't use mutable default arguments** — the default object is created once and shared across all calls:
-
-```python
-# ❌ — all callers share the same list
-def append_item(item: str, result: list[str] = []) -> list[str]:
-    result.append(item)
-    return result
-
-
-# ✅
-def append_item(item: str, result: list[str] | None = None) -> list[str]:
-    if result is None:
-        result = []
-    result.append(item)
-    return result
-```
-
-**Don't catch bare `Exception` in business logic** — always catch the specific exception type you expect. The only legitimate use is a safety-net handler at the end of a critical-path boundary (entry point, worker, request handler), where it must log with `exc_info=True` and re-raise. See the Exception Handling section for both rules.
-
-**Don't use `assert` for runtime validation** — `assert` statements are stripped when Python runs with the `-O` flag. Use explicit `if` checks with proper exceptions instead:
-
-```python
-# ❌
-assert user_id > 0, "user_id must be positive"
-
-# ✅
-if user_id <= 0:
-    raise ValueError(f"user_id must be positive, got {user_id}")
-```
-
-**Don't use relative imports** — always use absolute imports. See the Import Sorting section.
-
-```python
-# ❌
-from .models import User
-
-# ✅
-from myproject.models import User
-```
-
-**Don't compare to `None` with `==`** — always use `is` or `is not`:
-
-```python
-# ❌
-if value == None:
-    ...
-
-# ✅
-if value is None:
-    ...
-```
-
-**Don't silence `mypy` errors with `# type: ignore` without explanation** — if it is truly unavoidable, add a comment explaining why. See the Type Checking section.
-
-```python
-# ❌
-result = legacy_func()  # type: ignore
-
-# ✅
-result = legacy_func()  # type: ignore[return-value]  # legacy_func стороннее, возвращает Any
-```
+| Pitfall | Ruff rule | Why it is a problem |
+|---|---|---|
+| `datetime.utcnow()` | `DTZ003` | Returns a naive datetime without timezone. Use `datetime.now(tz=UTC)` |
+| Mutable default argument (`def f(x: list = [])`) | `B006` | The default object is created once and shared across all calls. Use `None` and create the object inside |
+| `assert` for runtime validation | `S101` | Stripped when Python runs with `-O`. Raise an explicit exception instead |
+| Relative imports (`from .models import User`) | `TID252` | Only absolute imports are allowed (see Import Sorting) |
+| `value == None` | `E711` | Compare with `is None` / `is not None` |
+| Bare `except Exception` in business logic | `BLE001` | Catch the specific exception; the catch-all is allowed only as a safety net at a boundary (see Exception Handling) |
+| `# type: ignore` without a code or explanation | `PGH003` | Always give an error code and a justification (see Linting — ruff) |
