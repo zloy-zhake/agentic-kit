@@ -293,18 +293,34 @@ from .models import User
 
 ### Named Parameters
 
-Always use named parameters when calling functions and methods:
+Use named (keyword) arguments everywhere it is possible when calling functions, methods, and constructors — including calls with a single argument. Named arguments make a call readable without opening the signature and keep it correct when the parameter order changes.
+
+This applies to logger calls too: pass the message as `msg=`, not positionally.
+
+Fall back to positional arguments only where the language does not allow keywords:
+
+- **Positional-only parameters** (`/` in the signature), which includes many built-ins such as `len(items)`, `isinstance(obj, cls)`, `min(a, b)`, `str(value)`, or `list.append(item)`.
+- **Variadic `*args` parameters**, e.g. the message of a built-in or custom exception: `raise ValueError("...")`, `raise ConfigurationError("...") from e`.
+
+If you are unsure, check the signature — don't assume.
 
 ```python
 # ✅
 with open(file="file.txt", mode="r") as f:
     ...
 result = some_func(timeout=30, retry=True)
+user = find_user(user_id=42)
+logger.info(msg="Задача завершена", extra={"task_id": task_id})
+
+# ✅ — positional-only parameters, keywords are not allowed
+size = len(items)
+is_user = isinstance(obj, User)
 
 # ❌
 with open("file.txt", "r") as f:
     ...
 result = some_func(30, True)
+user = find_user(42)
 ```
 
 ### Linting — ruff
@@ -398,7 +414,7 @@ In general, never catch bare `Exception` or `BaseException` — always name the 
 try:
     response = client.get(url=url, timeout=5)
 except httpx.TimeoutException:
-    logger.warning("Request timed out", extra={"url": url})
+    logger.warning(msg="Request timed out", extra={"url": url})
     raise
 
 # ❌ — swallows everything, hides bugs
@@ -419,15 +435,15 @@ def process_payment(order_id: int) -> None:
         order = fetch_order(order_id=order_id)
         charge(order=order)
     except OrderNotFoundError:
-        logger.warning("Заказ не найден", extra={"order_id": order_id})
+        logger.warning(msg="Заказ не найден", extra={"order_id": order_id})
     except PaymentGatewayError as e:
-        logger.error("Ошибка платёжного шлюза", extra={"order_id": order_id})
+        logger.error(msg="Ошибка платёжного шлюза", extra={"order_id": order_id})
         raise
     except Exception:
         # Непредвиденная ошибка — логируем с трейсбеком и пробрасываем дальше,
         # чтобы вышестоящий обработчик мог среагировать корректно.
         logger.critical(
-            "Непредвиденная ошибка при обработке платежа",
+            msg="Непредвиденная ошибка при обработке платежа",
             extra={"order_id": order_id},
             exc_info=True,
         )
@@ -441,7 +457,7 @@ Every `except` block must do at least one of: log, re-raise, or return a meaning
 ```python
 # ✅ — log and re-raise
 except ValueError as e:
-    logger.error("Invalid input", extra={"error": str(e)})
+    logger.error(msg="Invalid input", extra={"error": str(e)})
     raise
 
 # ✅ — explicit fallback with a comment explaining why it's safe
@@ -460,13 +476,13 @@ Use `raise ... from` to keep the original traceback when wrapping exceptions:
 ```python
 # ✅
 try:
-    data = json.loads(raw)
+    data = json.loads(s=raw)
 except json.JSONDecodeError as e:
     raise ConfigurationError("Invalid config format") from e
 
 # ❌ — original traceback is lost
 try:
-    data = json.loads(raw)
+    data = json.loads(s=raw)
 except json.JSONDecodeError:
     raise ConfigurationError("Invalid config format")
 ```
@@ -534,11 +550,11 @@ Never call `logging.basicConfig()` inside library or module code — only at the
 | `CRITICAL` | The application cannot continue and is about to crash or exit |
 
 ```python
-logger.debug("Вычисляем задержку повтора", extra={"attempt": attempt})
-logger.info("Соединение с базой данных установлено")
-logger.warning("Кеш не найден, загружаем из источника", extra={"key": cache_key})
-logger.error("Не удалось отправить запрос", extra={"url": url, "status": status})
-logger.critical("Конфигурационный файл не найден, завершение работы")
+logger.debug(msg="Вычисляем задержку повтора", extra={"attempt": attempt})
+logger.info(msg="Соединение с базой данных установлено")
+logger.warning(msg="Кеш не найден, загружаем из источника", extra={"key": cache_key})
+logger.error(msg="Не удалось отправить запрос", extra={"url": url, "status": status})
+logger.critical(msg="Конфигурационный файл не найден, завершение работы")
 ```
 
 ### What must always be logged
@@ -552,7 +568,7 @@ logger.critical("Конфигурационный файл не найден, з
 # ✅ — exception logged with context before re-raising
 except httpx.HTTPStatusError as e:
     logger.error(
-        "Внешний сервис вернул ошибку",
+        msg="Внешний сервис вернул ошибку",
         extra={"url": str(e.request.url), "status": e.response.status_code},
     )
     raise
@@ -569,10 +585,10 @@ Never log the following — even at `DEBUG`:
 
 ```python
 # ❌ — logs a secret
-logger.debug("Подключение к сервису", extra={"api_key": settings.api_key})
+logger.debug(msg="Подключение к сервису", extra={"api_key": settings.api_key})
 
 # ✅ — log presence, not value
-logger.debug("Подключение к сервису", extra={"api_key_set": bool(settings.api_key)})
+logger.debug(msg="Подключение к сервису", extra={"api_key_set": bool(settings.api_key)})
 ```
 
 If you must log an object that may contain sensitive fields, implement a `__repr__` or `safe_dict()` method that explicitly redacts them.
@@ -584,10 +600,10 @@ If you must log an object that may contain sensitive fields, implement a `__repr
 
 ```python
 # ✅
-logger.info("Задача завершена", extra={"task_id": task_id, "duration_ms": elapsed})
+logger.info(msg="Задача завершена", extra={"task_id": task_id, "duration_ms": elapsed})
 
 # ❌ — hard to filter/search in log output
-logger.info(f"Задача {task_id} завершена за {elapsed}ms")
+logger.info(msg=f"Задача {task_id} завершена за {elapsed}ms")
 ```
 
 ---
