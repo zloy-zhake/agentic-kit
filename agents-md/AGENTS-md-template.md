@@ -1,6 +1,4 @@
-# LLM.md
-
-> Context for AI assistants working in this codebase.
+# AGENTS.md
 
 ## Project
 
@@ -59,7 +57,13 @@ This applies to all CLI tools used in the project: `pytest`, `mypy`, `ruff`, `is
 
 ## Makefile
 
-All common project operations are run via `make`. Never invoke the underlying tools (Poetry, pytest, mypy, ruff, isort) directly from the command line — use the corresponding `make` target instead.
+**Recurring operations go through `make`.** This covers installing dependencies, running tests, linting, formatting, starting the app, and cleaning up. The Makefile is the single entry point: it guarantees that developers, agents, and CI run the same command with the same flags.
+
+**One-off and infrastructure operations may call tools directly.** Examples: `poetry add <pkg>`, `poetry lock`, ad-hoc diagnostics, and commands inside a `Dockerfile` or CI config where `make` may not be available.
+
+**`poetry run ...` commands shown in other sections of this file are reference only.** They illustrate what the matching `make` target runs under the hood. They are not an instruction to type them by hand for recurring tasks.
+
+Rule of thumb: if you are about to run the same command a second time, or it will become part of the regular workflow, add a `make` target instead of repeating the long command.
 
 ```bash
 make install       # install all dependencies (poetry install)
@@ -70,18 +74,41 @@ make run           # start the application
 make clean         # remove build artifacts and caches
 ```
 
-If a `make` target does not yet exist for a task you need, add it to the `Makefile` — don't work around it with raw commands. Keep targets short, composable, and documented with a `##` comment so `make help` stays useful:
-
-```makefile
-.PHONY: test
-test:  ## Run the full test suite with coverage
-	poetry run pytest --cov=src --cov-report=term-missing
-```
-
-Before running any project operation, check whether a `make` target exists for it:
+Before running anything, check whether a target already exists:
 
 ```bash
 make help   # list all available targets
+```
+
+### Example
+
+```bash
+# ✅ recurring task — via make
+make lint
+make test
+make test ARGS="tests/test_users.py::test_user_creation_sets_default_role"
+make test ARGS="-k email"  # -k has no long form in pytest
+
+# ✅ one-off task — direct call is fine
+poetry add httpx
+poetry lock
+
+# ❌ recurring task run by hand — will drift from the Makefile
+poetry run pytest --cov=src --cov-report=term-missing
+poetry run mypy .
+```
+
+Keep targets short, composable, and documented with a `##` comment. Targets accept extra arguments through `ARGS`, so a single test or a filter can still be run without bypassing `make`. `make help` is built from the same comments:
+
+```makefile
+.PHONY: test
+test:  ## Run tests (pass extra pytest args via ARGS="...")
+	poetry run pytest --cov=src --cov-report=term-missing $(ARGS)
+
+.PHONY: help
+help:  ## Show available targets
+	@grep --extended-regexp '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
+		| awk 'BEGIN {FS = ":.*?## "}; {printf "%-15s %s\n", $$1, $$2}'
 ```
 
 ---
@@ -216,6 +243,7 @@ Type hints are **required everywhere** — all function arguments, return types,
 def process(items: list[str]) -> dict[str, int]: ...
 def find(name: str) -> User | None: ...
 
+
 # ❌
 def process(items): ...
 def find(name: str) -> Optional[User]: ...
@@ -240,7 +268,7 @@ mypy runs in strict mode:
 poetry run mypy .
 ```
 
-All code must pass with zero errors. Avoid `# type: ignore` — if truly necessary, add a comment explaining why.
+Run via `make lint`. All code must pass with zero errors. Avoid `# type: ignore` — if truly necessary, add a comment explaining why.
 
 ### Import Sorting — isort
 
@@ -248,7 +276,7 @@ All code must pass with zero errors. Avoid `# type: ignore` — if truly necessa
 poetry run isort .
 ```
 
-Import order: **standard library → third-party → local**. Always use absolute imports — relative imports are not allowed.
+Run via `make format` (sorting) and `make lint` (check). Import order: **standard library → third-party → local**. Always use absolute imports — relative imports are not allowed.
 
 ```python
 # ✅
@@ -269,11 +297,13 @@ Always use named parameters when calling functions and methods:
 
 ```python
 # ✅
-with open(file="file.txt", mode="r") as f: ...
+with open(file="file.txt", mode="r") as f:
+    ...
 result = some_func(timeout=30, retry=True)
 
 # ❌
-with open("file.txt", "r") as f: ...
+with open("file.txt", "r") as f:
+    ...
 result = some_func(30, True)
 ```
 
@@ -283,6 +313,8 @@ result = some_func(30, True)
 poetry run ruff check .         # lint
 poetry run ruff check . --fix   # auto-fix safe issues
 ```
+
+Run via `make lint` (check) and `make format` (auto-fix).
 
 Do not introduce code that produces ruff warnings. If a rule must be suppressed, add an inline comment with justification:
 
@@ -314,7 +346,7 @@ def calculate_retry_delay(attempt: int) -> float:
     Returns:
         Количество секунд ожидания перед следующей попыткой.
     """
-    return min(2 ** attempt, 60)
+    return min(2**attempt, 60)
 ```
 
 ---
@@ -325,9 +357,11 @@ Tests use **pytest** with coverage tracked via `pytest-cov`.
 
 ```bash
 poetry run pytest                                            # run all tests
-poetry run pytest -x                                        # stop on first failure
+poetry run pytest --exitfirst                               # stop on first failure
 poetry run pytest --cov=src --cov-report=term-missing       # with coverage
 ```
+
+Run via `make test`; pass extra pytest arguments with `ARGS`, e.g. `make test ARGS="--exitfirst"`.
 
 ### Conventions
 
@@ -344,9 +378,9 @@ def test_user_creation_sets_default_role() -> None:
     user = User(name="Alice")
     assert user.role == "viewer"
 
+
 # ❌
-def test_user():
-    ...
+def test_user(): ...
 ```
 
 ---
@@ -445,8 +479,10 @@ Define domain-specific exceptions rather than reusing built-ins. Place them in `
 class AppError(Exception):
     """Базовый класс для всех исключений приложения."""
 
+
 class ConfigurationError(AppError):
     """Ошибка конфигурации приложения."""
+
 
 class ExternalServiceError(AppError):
     """Ошибка при взаимодействии с внешним сервисом."""
@@ -655,18 +691,17 @@ If a pattern appears in the codebase only once, implement it directly. Do not in
 ```python
 # ✅ — one use case, one direct implementation
 class EmailNotifier:
-    def send(self, recipient: str, subject: str, body: str) -> None:
-        ...
+    def send(self, recipient: str, subject: str, body: str) -> None: ...
+
 
 # ❌ — abstract machinery for a single concrete thing
 class BaseNotifier(ABC):
     @abstractmethod
-    def send(self, recipient: str, subject: str, body: str) -> None:
-        ...
+    def send(self, recipient: str, subject: str, body: str) -> None: ...
+
 
 class NotifierFactory:
-    def create(self, kind: str) -> BaseNotifier:
-        ...
+    def create(self, kind: str) -> BaseNotifier: ...
 ```
 
 The rule of thumb: **if you can't point to two distinct call sites that would benefit from a shared abstraction, don't create one.**
@@ -701,10 +736,12 @@ Present the options clearly, recommend one, and explain the reasoning — then w
 ```python
 # ❌
 from datetime import datetime
+
 now = datetime.utcnow()
 
 # ✅
 from datetime import datetime, UTC
+
 now = datetime.now(tz=UTC)
 ```
 
@@ -715,6 +752,7 @@ now = datetime.now(tz=UTC)
 def append_item(item: str, result: list[str] = []) -> list[str]:
     result.append(item)
     return result
+
 
 # ✅
 def append_item(item: str, result: list[str] | None = None) -> list[str]:
@@ -751,10 +789,12 @@ from myproject.models import User
 
 ```python
 # ❌
-if value == None: ...
+if value == None:
+    ...
 
 # ✅
-if value is None: ...
+if value is None:
+    ...
 ```
 
 **Don't silence `mypy` errors with `# type: ignore` without explanation** — if it is truly unavoidable, add a comment explaining why. See the Type Checking section.
