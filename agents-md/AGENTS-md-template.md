@@ -123,6 +123,7 @@ make test          # run the test suite
 make lint          # run all checks without changing files (ruff, mypy)
 make format        # auto-format and sort imports (ruff)
 make check         # full check before finishing a task: lint + test
+make audit         # check dependencies for known vulnerabilities (pip-audit)
 make run           # start the application
 make clean         # remove build artifacts and caches
 ```
@@ -577,6 +578,21 @@ def test_user_creation_sets_default_role() -> None:
 
 # ❌
 def test_user(): ...
+```
+
+---
+
+## Security
+
+- **Secrets never leave the environment.** Passwords, API keys, and tokens do not go into code, the repository, logs, or Docker images; they are passed through environment variables (see "Environment variables" in the Docker section).
+- **Treat all external input as untrusted** — HTTP requests, files, environment variables, queue messages. Validate type, range, and size at the boundary before using the data.
+- **Avoid dangerous calls:** no `eval` / `exec` / `pickle.loads` on untrusted data, no `subprocess` with `shell=True` and user input, no `yaml.load` without a safe loader. Build SQL only with parameterized queries — never with string formatting or f-strings. Ruff's `S` rules (bandit) flag most of these; do not suppress them without a justification.
+- **Audit dependencies.** `make audit` runs `pip-audit` and reports dependencies with known vulnerabilities. Update the affected package to the latest stable version; do not ignore a finding silently. `pip-audit` is a dev dependency (`poetry add --group dev pip-audit`) and needs network access, so run it before a release and in CI rather than as part of `make check`.
+
+```makefile
+.PHONY: audit
+audit:  ## Проверить зависимости на известные уязвимости (pip-audit)
+	poetry run pip-audit
 ```
 
 ---
