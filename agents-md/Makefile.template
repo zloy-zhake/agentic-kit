@@ -56,12 +56,8 @@ docker-up:  ## Запустить все сервисы в фоновом реж
 	docker compose up --detach --build
 
 .PHONY: docker-down
-docker-down:  ## Остановить и удалить контейнеры и сети (тома сохраняются)
+docker-down:  ## Остановить и удалить контейнеры и сети
 	docker compose down --remove-orphans
-
-.PHONY: docker-clean
-docker-clean:  ## ОПАСНО: удалить также тома (данные БД будут потеряны)
-	docker compose down --volumes --remove-orphans
 
 .PHONY: docker-logs
 docker-logs:  ## Следить за логами всех запущенных контейнеров

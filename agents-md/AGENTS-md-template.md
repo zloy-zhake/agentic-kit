@@ -165,16 +165,13 @@ The project can be built and run inside Docker. All Docker operations are wrappe
 ```bash
 make docker-build    # build the runtime image
 make docker-up       # start all services (detached)
-make docker-down     # stop and remove containers (data is kept)
-make docker-clean    # DESTRUCTIVE: also remove volumes, i.e. database data
+make docker-down     # stop and remove containers
 make docker-logs     # follow container logs
 make docker-shell    # open a shell inside the app container
 make docker-test     # run the test suite inside Docker
 ```
 
 The targets are defined in [`Makefile.template`](Makefile.template). Images are tagged with the current Git commit, never with `latest` — a mutable tag does not tell you which code is running and makes rollbacks impossible.
-
-`make docker-clean` deletes data. Never run it without the user's explicit confirmation.
 
 ### Environment variables
 
@@ -212,8 +209,6 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-    # Если данные должны переживать `make docker-down`, добавьте именованный том;
-    # путь к данным зависит от версии образа — смотрите документацию образа.
 ```
 
 Provide a `.env.example` file with all required keys and placeholder values — this is the contract for anyone setting up the project:
