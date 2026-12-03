@@ -169,7 +169,7 @@ make docker-down     # stop and remove containers
 make docker-test     # run the test suite inside Docker
 ```
 
-The targets are defined in [`Makefile.template`](Makefile.template). Images are tagged with the current Git commit, never with `latest` — a mutable tag does not tell you which code is running and makes rollbacks impossible.
+The targets are defined in [`Makefile.template`](Makefile.template). Images built for delivery with `make docker-build` are tagged with the current Git commit, never with `latest` — a mutable tag does not tell you which code is running and makes rollbacks impossible. `make docker-up` is for local runs: Compose names and tags the images it builds itself, and this rule does not apply to them.
 
 ### Environment variables
 
