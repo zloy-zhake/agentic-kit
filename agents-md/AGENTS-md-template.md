@@ -831,14 +831,19 @@ logger.info(msg=f"Задача {task_id} завершена за {elapsed}ms")
 
 ### Branching model
 
-This project follows a lightweight Git Flow with four branch types:
+This project follows a lightweight Git Flow with five branch types:
 
 | Branch | Purpose |
 |---|---|
 | `master` / `main` | Production-ready code only. Never commit directly. |
 | `develop` | Integration branch. All completed features merge here. |
 | `feature/xxx` | New functionality. Branch off `develop`, merge back into `develop`. |
+| `hotfix/xxx` | Urgent fix of production code. Branch off `master` / `main`, merge back into `master` / `main` and into `develop` (if it exists). |
 | `experiment/xxx` | Exploratory or throwaway work. No merge guarantees. |
+
+**If `develop` does not exist** (a trunk-based project with only `main`), treat `main` as the integration branch: `feature/xxx` and `hotfix/xxx` branch off `main` and are merged back into it through a pull request. Do not create `develop` on your own — ask the user.
+
+**Releases.** There are no release branches: a release is a tag `vX.Y.Z` on `master` / `main`. Create tags only when the user asks.
 
 ### Working in the right branch
 
@@ -848,7 +853,7 @@ Before starting any work, check that you are on an appropriate branch for the ta
 
 - You are on `master`/`main` or `develop` and are about to implement a feature or make non-trivial changes — suggest creating a `feature/xxx` branch.
 - You are on a `feature/xxx` branch but the task is exploratory or throwaway — suggest switching to or creating an `experiment/xxx` branch.
-- You are on a branch that does not match any of the four patterns above — warn that the branch name is non-standard and suggest renaming or switching.
+- You are on a branch that does not match any of the five patterns above — warn that the branch name is non-standard and suggest renaming or switching.
 
 **How to check the current branch:**
 
@@ -934,6 +939,13 @@ git commit --message "fix bug"
 git commit --message "добавить валидацию"
 git commit --message "исправлять баги"
 ```
+
+### Pull requests
+
+- **One pull request — one logical change.** It targets `develop` (or `main` if `develop` does not exist) and comes from a `feature/xxx` or `hotfix/xxx` branch.
+- **Title and description are in Russian.** The title follows the same rules as a commit subject. The description says what changed, why, and how to verify it.
+- **Before opening:** `make check` is green and the branch is up to date with its base branch.
+- **Push and open pull requests only when the user asks.** Never merge a pull request yourself — merging is the user's decision.
 
 ---
 
