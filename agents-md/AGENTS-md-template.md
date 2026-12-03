@@ -41,6 +41,7 @@ Use the **latest stable release** of every dependency, build tool, and base imag
 - `poetry add <pkg>` picks the latest stable version by default — never pass `--allow-prereleases`.
 - Check for stale versions with `poetry show --outdated` and update with `poetry update`.
 - The rule covers Poetry itself and Docker image tags (see the Docker section), not only libraries from `pyproject.toml`.
+- Look up the current version in its source of truth (PyPI, the image registry, the project's release page) — never take it from memory or from examples. This file deliberately contains no version numbers: placeholders such as `<latest-stable-version>` must be replaced with a looked-up value before use.
 - If the latest stable release breaks something or conflicts with another dependency, report it and discuss it separately instead of pinning an older version on your own.
 
 ---
@@ -204,7 +205,7 @@ services:
         condition: service_healthy
 
   db:
-    image: postgres:18.0-alpine  # TODO: bump to the latest stable patch version
+    image: postgres:<latest-stable-version>-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -235,7 +236,7 @@ Tests run in a dedicated `test` stage of the `Dockerfile` (see below): the runti
 
 ### Dockerfile conventions
 
-- **Pin the base image to a patch version** (`3.15.0-slim-bookworm`), not to a moving tag like `3.15-slim`, and never `latest`. Pin by digest (`@sha256:...`) only if strict reproducibility is required — a digest stops receiving security patches until you bump it.
+- **Pin the base image to a patch version** (`<python-patch-version>-slim-bookworm`), not to a moving tag like `<python-minor-version>-slim`, and never `latest`. Pin by digest (`@sha256:...`) only if strict reproducibility is required — a digest stops receiving security patches until you bump it.
 - **Keep pins fresh.** A pin nobody updates goes stale. Use the latest stable version (see "Dependency versions") and automate bumps with Renovate or Dependabot.
 - **Multi-stage build.** Poetry and build tools live only in the `builder` stage; the runtime image gets the ready virtual environment and has no Poetry. This keeps the image small and avoids permission problems with Poetry's cache and venv under a non-root user.
 - **Dependencies in a separate layer** before the source code, so the cache is not invalidated on every code change. Install with `--no-root` first (the sources are not copied yet), then install the project itself after `COPY src/`.
@@ -245,10 +246,9 @@ Tests run in a dedicated `test` stage of the `Dockerfile` (see below): the runti
 
 ```dockerfile
 # syntax=docker/dockerfile:1
-# TODO: bump to the latest stable 3.15.x
-ARG PYTHON_VERSION=3.15.0
-# TODO: bump to the latest stable Poetry
-ARG POETRY_VERSION=2.1.1
+# Placeholders: replace with the looked-up latest stable versions (see "Dependency versions")
+ARG PYTHON_VERSION=<latest-stable-3.15.x>
+ARG POETRY_VERSION=<latest-stable-poetry>
 
 # --- builder: the only place that needs Poetry and build tools ---
 FROM python:${PYTHON_VERSION}-slim-bookworm AS builder
