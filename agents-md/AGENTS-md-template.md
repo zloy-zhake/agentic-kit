@@ -28,7 +28,20 @@ poetry run <cmd>            # run a command inside the venv
 poetry shell                # activate the venv interactively
 ```
 
-**Never use `pip install` directly.** All dependencies must go through Poetry and be committed to `pyproject.toml` and `poetry.lock`.
+**Never use `pip install` directly.** All dependencies must go through Poetry and be committed to `pyproject.toml` and `poetry.lock`. The only exception is installing Poetry itself in a Docker build stage (pinned version, see the Docker section).
+
+### Python version
+
+Use **Python 3.15** everywhere by default: local virtual environment, `pyproject.toml`, `Dockerfile`, CI. If a dependency does not support it yet, do not silently downgrade the version or pin around the problem — stop, report it, and discuss it separately.
+
+### Dependency versions
+
+Use the **latest stable release** of every dependency, build tool, and base image. Never use pre-release versions: alpha, beta, release candidate, or dev builds.
+
+- `poetry add <pkg>` picks the latest stable version by default — never pass `--allow-prereleases`.
+- Check for stale versions with `poetry show --outdated` and update with `poetry update`.
+- The rule covers Poetry itself and Docker image tags (see the Docker section), not only libraries from `pyproject.toml`.
+- If the latest stable release breaks something or conflicts with another dependency, report it and discuss it separately instead of pinning an older version on your own.
 
 ---
 
@@ -234,7 +247,7 @@ CMD ["poetry", "run", "python", "-m", "myproject"]
 
 Type hints are **required everywhere** — all function arguments, return types, and class attributes must be annotated.
 
-- Use built-in generics: `list[str]`, `dict[str, int]`, `tuple[int, ...]` — not `typing.List`, `typing.Dict` (Python 3.9+).
+- Use built-in generics: `list[str]`, `dict[str, int]`, `tuple[int, ...]` — not `typing.List`, `typing.Dict`.
 - Prefer `X | None` over `Optional[X]`.
 - Avoid `Any`. If unavoidable, add an inline comment explaining why.
 
