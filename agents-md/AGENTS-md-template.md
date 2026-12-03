@@ -70,7 +70,7 @@ poetry run <cmd>            # run a command inside the venv
 
 ### Python version
 
-Use **Python 3.15** everywhere by default: local virtual environment, `pyproject.toml`, `Dockerfile`, CI. If a dependency does not support it yet, do not silently downgrade the version or pin around the problem — stop, report it, and discuss it separately.
+Use **Python 3.15** everywhere by default: local virtual environment, `pyproject.toml`, `Dockerfile`. If a dependency does not support it yet, do not silently downgrade the version or pin around the problem — stop, report it, and discuss it separately.
 
 ### Dependency versions
 
@@ -109,9 +109,9 @@ This applies to all CLI tools used in the project: `pytest`, `mypy`, `ruff`, `gi
 
 ## Makefile
 
-**Recurring operations go through `make`.** This covers installing dependencies, running tests, linting, formatting, starting the app, and cleaning up. The Makefile is the single entry point: it guarantees that developers, agents, and CI run the same command with the same flags.
+**Recurring operations go through `make`.** This covers installing dependencies, running tests, linting, formatting, starting the app, and cleaning up. The Makefile is the single entry point: it guarantees that developers and agents run the same command with the same flags.
 
-**One-off and infrastructure operations may call tools directly.** Examples: `poetry add <pkg>`, `poetry lock`, ad-hoc diagnostics, and commands inside a `Dockerfile` or CI config where `make` may not be available.
+**One-off and infrastructure operations may call tools directly.** Examples: `poetry add <pkg>`, `poetry lock`, ad-hoc diagnostics, and commands inside a `Dockerfile` where `make` may not be available.
 
 **`poetry run ...` commands shown in other sections of this file are reference only.** They illustrate what the matching `make` target runs under the hood. They are not an instruction to type them by hand for recurring tasks.
 
@@ -212,7 +212,7 @@ docker-shell:  ## Открыть интерактивную оболочку в 
 	docker compose exec app bash
 
 .PHONY: docker-test
-docker-test:  ## Запустить тесты внутри Docker (как в CI)
+docker-test:  ## Запустить тесты внутри Docker
 	docker build --target test --tag $(IMAGE):test .
 	docker run --rm $(IMAGE):test poetry run pytest --cov=src --cov-report=term-missing
 ```
@@ -481,7 +481,7 @@ poetry run ruff format .                 # format files
 poetry run ruff format --check --diff .  # check without changing files
 ```
 
-`make format` applies import sorting and formatting; `make lint` only checks, so it is safe to run in CI:
+`make format` applies import sorting and formatting; `make lint` only checks and never changes files:
 
 ```makefile
 .PHONY: format
@@ -587,7 +587,7 @@ def test_user(): ...
 - **Secrets never leave the environment.** Passwords, API keys, and tokens do not go into code, the repository, logs, or Docker images; they are passed through environment variables (see "Environment variables" in the Docker section).
 - **Treat all external input as untrusted** — HTTP requests, files, environment variables, queue messages. Validate type, range, and size at the boundary before using the data.
 - **Avoid dangerous calls:** no `eval` / `exec` / `pickle.loads` on untrusted data, no `subprocess` with `shell=True` and user input, no `yaml.load` without a safe loader. Build SQL only with parameterized queries — never with string formatting or f-strings. Ruff's `S` rules (bandit) flag most of these; do not suppress them without a justification.
-- **Audit dependencies.** `make audit` runs `pip-audit` and reports dependencies with known vulnerabilities. Update the affected package to the latest stable version; do not ignore a finding silently. `pip-audit` is a dev dependency (`poetry add --group dev pip-audit`) and needs network access, so run it before a release and in CI rather than as part of `make check`.
+- **Audit dependencies.** `make audit` runs `pip-audit` and reports dependencies with known vulnerabilities. Update the affected package to the latest stable version; do not ignore a finding silently. `pip-audit` is a dev dependency (`poetry add --group dev pip-audit`) and needs network access, so run it before a release rather than as part of `make check`.
 
 ```makefile
 .PHONY: audit
@@ -893,13 +893,13 @@ Don't let changes pile up into one large commit. Commit as you complete logical 
 
 Never bypass safeguards or rewrite shared history. If one of these seems necessary, stop and ask the user — do not decide on your own.
 
-- **Never skip hooks or checks:** no `--no-verify` on `git commit` or `git push`. A failing hook or linter means the problem must be fixed, not bypassed.
+- **Never skip checks:** no `--no-verify` on `git commit` or `git push`. A failing check or linter means the problem must be fixed, not bypassed.
 - **Never force-push:** no `git push --force` (or `--force-with-lease`), especially to `master`/`main` and `develop`.
 - **Never rewrite published history:** no `git commit --amend`, `git rebase`, or `git reset` on commits that have already been pushed. Amending is allowed only for a local, unpushed commit.
 - **Never discard uncommitted work silently:** no `git reset --hard`, `git clean --force`, or `git restore .` without the user's explicit confirmation.
 
 ```bash
-# ✅ — hook failed: fix the cause, then make a new commit
+# ✅ — a check failed: fix the cause, then make a new commit
 make lint
 git commit --message "исправлена ошибка типизации в UserService"
 
