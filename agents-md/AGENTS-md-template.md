@@ -848,6 +848,8 @@ This project follows a lightweight Git Flow with five branch types:
 | `hotfix/xxx` | Urgent fix of production code. Branch off `master` / `main`, merge back into `master` / `main` and into `develop` (if it exists). |
 | `experiment/xxx` | Exploratory or throwaway work. No merge guarantees. |
 
+**Branch names** are English, lowercase, kebab-case after the prefix: `feature/add-email-validation`, `hotfix/fix-payment-timeout`. No spaces, underscores, or Cyrillic.
+
 **If `develop` does not exist** (a trunk-based project with only `main`), treat `main` as the integration branch: `feature/xxx` and `hotfix/xxx` branch off `main` and are merged back into it through a pull request. Do not create `develop` on your own — ask the user.
 
 **Releases.** There are no release branches: a release is a tag `vX.Y.Z` on `master` / `main`. Create tags only when the user asks.
