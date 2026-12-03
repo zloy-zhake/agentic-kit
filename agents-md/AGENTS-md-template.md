@@ -16,6 +16,17 @@ Do not make assumptions to avoid asking — a wrong assumption costs more to fix
 
 ---
 
+## Definition of Done
+
+A task is finished only when `make check` (linters plus tests) passes without errors. Before reporting a task as done, run it and read its output.
+
+- If something fails, say so and show the failing output. Never present the work as done.
+- Never mask a failure to get a green run: do not skip or delete tests, lower the coverage threshold, weaken the lint or mypy configuration, or add `# noqa` / `# type: ignore` just to silence a check.
+- If a check was already failing before your changes, report that separately instead of hiding it or silently fixing unrelated code.
+- If you could not run a check, say so explicitly rather than assuming it would pass.
+
+---
+
 ## Environment & Dependencies
 
 This project uses **Poetry** for dependency and virtual environment management.
@@ -83,6 +94,7 @@ make install       # install all dependencies (poetry install)
 make test          # run the test suite
 make lint          # run all checks without changing files (ruff, mypy)
 make format        # auto-format and sort imports (ruff)
+make check         # full check before finishing a task: lint + test
 make run           # start the application
 make clean         # remove build artifacts and caches
 ```
@@ -453,6 +465,9 @@ lint:  ## Все проверки без изменения файлов (ruff, 
 	poetry run ruff check .
 	poetry run ruff format --check .
 	poetry run mypy .
+
+.PHONY: check
+check: lint test  ## Полная проверка перед завершением работы: линтеры и тесты
 ```
 
 ---
