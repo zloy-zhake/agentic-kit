@@ -25,7 +25,6 @@ poetry install              # install all dependencies
 poetry add <pkg>            # add a runtime dependency
 poetry add --group dev <pkg>  # add a dev dependency
 poetry run <cmd>            # run a command inside the venv
-poetry shell                # activate the venv interactively
 ```
 
 **Never use `pip install` directly.** All dependencies must go through Poetry and be committed to `pyproject.toml` and `poetry.lock`. The only exception is installing Poetry itself in a Docker build stage (pinned version, see the Docker section).
