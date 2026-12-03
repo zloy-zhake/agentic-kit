@@ -422,7 +422,7 @@ Code is formatted by `ruff format` — it is the only formatter in the project; 
 | What | Language |
 |---|---|
 | Replies to the user in chat | Russian |
-| Docstrings, comments in all project files, log messages, **exception messages**, commit messages, pull request titles and descriptions | Russian |
+| Docstrings, comments in all project files, log messages, **exception messages**, commit messages | Russian |
 | Identifiers (variables, functions, classes, modules) and all code | English |
 | Docstring section names (`Args:`, `Returns:`, `Raises:`) and technical markers (`# noqa`, `# type: ignore`) | English |
 
@@ -671,22 +671,24 @@ This project follows a lightweight Git Flow with five branch types:
 | `master` / `main` | Production-ready code only. Never commit directly. |
 | `develop` | Integration branch. All completed features merge here. |
 | `feature/xxx` | New functionality. Branch off `develop`, merge back into `develop`. |
-| `hotfix/xxx` | Urgent fix. Branch off `develop` and merge back into `develop` through a pull request, exactly like `feature/xxx`; the prefix only marks urgency. |
+| `hotfix/xxx` | Urgent fix. Branch off `develop` and merge back into `develop`, exactly like `feature/xxx`; the prefix only marks urgency. |
 | `experiment/xxx` | Exploratory or throwaway work. No merge guarantees. |
 
 **Branch names** are English, lowercase, kebab-case after the prefix: `feature/add-email-validation`, `hotfix/fix-payment-timeout`. No spaces, underscores, or Cyrillic.
 
-**If `develop` does not exist** (a trunk-based project with only `main`), treat `main` as the integration branch: `feature/xxx` and `hotfix/xxx` branch off `main` and are merged back into it through a pull request. Do not create `develop` on your own — ask the user.
+**If `develop` does not exist** (a trunk-based project with only `main`), treat `main` as the integration branch: `feature/xxx` and `hotfix/xxx` branch off `main` and are merged back into it. Do not create `develop` on your own — ask the user.
 
 **Releases.** There are no release branches: a release is a tag `vX.Y.Z` on `master` / `main`. Create tags only when the user asks.
 
+**Merging and pushing.** The agent commits only to a `feature/`, `hotfix/` or `experiment/` branch. The only change it makes to `develop` is merging a finished `feature/` or `hotfix/` branch into it. It never commits to or merges into `master`/`main` (that is the user's decision), and pushes only when the user asks.
+
 ### Working in the right branch
 
-Before starting any work, check that you are on an appropriate branch for the task. If not, warn the user and offer to switch or create one.
+Before starting any work, check that you are on an appropriate branch for the task. If not, warn the user and offer to switch or create one. Make no changes and no commits until the user answers.
 
 **When to warn:**
 
-- You are on `master`/`main` or `develop` and are about to implement a feature or make non-trivial changes — suggest creating a `feature/xxx` branch.
+- You are on `master`/`main` or `develop` and are about to make any change that will be committed, even a one-line fix — suggest creating a `feature/xxx` or `hotfix/xxx` branch.
 - You are on a `feature/xxx` branch but the task is exploratory or throwaway — suggest switching to or creating an `experiment/xxx` branch.
 - You are on a branch that does not match any of the five patterns above — warn that the branch name is non-standard and suggest renaming or switching.
 
@@ -703,13 +705,15 @@ Prefer `git switch` — it is the modern replacement for `git checkout` for bran
 ```bash
 # ✅ preferred — modern syntax
 git switch develop
-git switch --create feature/add-email-validation
-git switch --create experiment/try-new-caching-strategy
+git switch --create feature/add-email-validation develop
+git switch --create experiment/try-new-caching-strategy develop
 
 # still works, but outdated
 git checkout develop
-git checkout -b feature/add-email-validation
+git checkout -b feature/add-email-validation develop
 ```
+
+Always pass the base branch explicitly (`develop`, or `main` in a trunk-based project). Without it, the new branch starts from the current `HEAD` and drags along whatever commits are checked out there, for example those of another feature branch.
 
 ### Forbidden operations
 
@@ -719,7 +723,7 @@ Never bypass safeguards or rewrite shared history. If one of these seems necessa
 - **Never force-push:** no `git push --force` or `--force-with-lease`, and no forced refspec such as `git push origin +branch` — especially to `master`/`main` and `develop`.
 - **Never rewrite published history:** no `git commit --amend`, `git rebase`, or `git reset` on commits that have already been pushed. Amending is allowed only for a local, unpushed commit.
 - **Never delete remote references or unmerged branches on your own:** no `git push --delete`, `git push origin :branch`, or `git branch --delete --force` for a branch that was pushed or holds unmerged commits.
-- **Never discard uncommitted work silently, by any command.** Anything that irreversibly throws away uncommitted changes needs the user's explicit confirmation — for example `git reset --hard`, `git clean --force`, `git restore <path>` / `git restore .`, `git checkout -- <path>` / `git checkout .`, `git stash drop` / `git stash clear`, `git switch --discard-changes`. Saving the work first (a commit or `git stash push`) is fine.
+- **Never discard uncommitted work silently, by any command.** Anything that irreversibly throws away uncommitted changes needs the user's explicit confirmation — for example `git reset --hard`, `git clean --force`, `git restore <path>` / `git restore .`, `git checkout -- <path>` / `git checkout .`, `git stash drop` / `git stash clear`, `git switch --discard-changes`. Saving the work first (a commit on a `feature/`, `hotfix/` or `experiment/` branch, or `git stash push`) is fine.
 
 The lists above are examples, not an exhaustive whitelist: the rule is about the **effect** of a command, not its name. If a command can destroy work or rewrite shared history and is not listed, treat it the same way.
 
@@ -760,13 +764,6 @@ git commit --message "fix bug"
 git commit --message "добавить валидацию"
 git commit --message "исправлять баги"
 ```
-
-### Pull requests
-
-- **One pull request — one logical change.** It targets `develop` (or `main` if `develop` does not exist) and comes from a `feature/xxx` or `hotfix/xxx` branch.
-- **Title and description are in Russian.** The title follows the same rules as a commit subject. The description says what changed, why, and how to verify it.
-- **Before opening:** `make check` is green and the branch is up to date with its base branch. Bring it up to date by **merging** the base branch into it (after `git fetch`); do not rebase commits that have already been pushed.
-- **Push and open pull requests only when the user asks.** Never merge a pull request yourself — merging is the user's decision.
 
 ---
 
