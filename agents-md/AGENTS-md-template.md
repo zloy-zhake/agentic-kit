@@ -429,6 +429,7 @@ def test_user(): ...
 ## Security
 
 - **Treat all external input as untrusted** — HTTP requests, files, environment variables, queue messages. Validate type, range, and size at the boundary before using the data.
+- **Do not read or print secret files.** Never open, `cat`, or echo `.env`, `.env.*` (except `.env.example`), key files, or credentials: their contents would land in the conversation and its transcripts. To learn which variables exist, read `.env.example`. If you need to know whether a value is set, ask the user. The same applies to commands that print the environment or resolved configuration: `docker compose config`, `docker compose exec ... env`, `printenv`, `docker inspect`.
 
 ---
 
