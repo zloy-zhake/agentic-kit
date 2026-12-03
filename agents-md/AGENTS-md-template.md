@@ -160,14 +160,12 @@ All targets used in this file are defined in one place: [`Makefile.template`](Ma
 
 ## Docker & Docker Compose
 
-The project can be built and run inside Docker. All Docker operations are wrapped in `make` targets — use those instead of invoking `docker` or `docker compose` directly.
+The project can be built and run inside Docker. Recurring Docker operations are wrapped in `make` targets — use those. One-off operations (viewing logs, running a command in a container) may call `docker compose` directly, but an agent must run only commands that finish on their own: never `docker compose logs --follow` and never an interactive shell. Use `docker compose logs --no-color --tail=200` and `docker compose exec --no-TTY <service> <command>` instead.
 
 ```bash
 make docker-build    # build the runtime image
 make docker-up       # start all services (detached)
 make docker-down     # stop and remove containers
-make docker-logs     # follow container logs
-make docker-shell    # open a shell inside the app container
 make docker-test     # run the test suite inside Docker
 ```
 
@@ -276,7 +274,7 @@ USER appuser
 CMD ["python", "-m", "myproject"]
 ```
 
-`runtime` is the last stage, so a plain `docker build` produces it; `--target test` selects the test stage. `PYTHONUNBUFFERED=1` makes sure log output reaches `make docker-logs` immediately.
+`runtime` is the last stage, so a plain `docker build` produces it; `--target test` selects the test stage. `PYTHONUNBUFFERED=1` makes sure log output reaches the container logs immediately.
 
 `.dockerignore` keeps secrets and junk out of the build context. Without it, a single `COPY . .` would bake `.env` into an image layer, and any change in a cache directory would invalidate the build cache:
 

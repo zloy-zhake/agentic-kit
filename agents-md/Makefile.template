@@ -59,14 +59,6 @@ docker-up:  ## Запустить все сервисы в фоновом реж
 docker-down:  ## Остановить и удалить контейнеры и сети
 	docker compose down --remove-orphans
 
-.PHONY: docker-logs
-docker-logs:  ## Следить за логами всех запущенных контейнеров
-	docker compose logs --follow
-
-.PHONY: docker-shell
-docker-shell:  ## Открыть интерактивную оболочку в контейнере приложения
-	docker compose exec app bash
-
 .PHONY: docker-test
 docker-test:  ## Запустить тесты внутри Docker
 	docker build --target test --tag $(IMAGE):test .
