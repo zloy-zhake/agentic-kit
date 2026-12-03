@@ -274,13 +274,13 @@ Type hints are **required everywhere** — all function arguments, return types,
 
 ```python
 # ✅
-def process(items: list[str]) -> dict[str, int]: ...
-def find(name: str) -> User | None: ...
+def count_characters_by_word(items: list[str]) -> dict[str, int]: ...
+def find_user_by_name(name: str) -> User | None: ...
 
 
 # ❌
-def process(items): ...
-def find(name: str) -> Optional[User]: ...
+def count_characters_by_word(items): ...
+def find_user_by_name(name: str) -> Optional[User]: ...
 ```
 
 ### Type Checking — mypy
@@ -334,27 +334,27 @@ This applies to logger calls too: pass the message as `msg=`, not positionally.
 
 Fall back to positional arguments only where the language does not allow keywords:
 
-- **Positional-only parameters** (`/` in the signature), which includes many built-ins such as `len(items)`, `isinstance(obj, cls)`, `min(a, b)`, `str(value)`, or `list.append(item)`.
+- **Positional-only parameters** (`/` in the signature), which includes many built-ins such as `len(items)`, `isinstance(instance, cls)`, `min(first_value, second_value)`, or `list.append(item)`.
 - **Variadic `*args` parameters**, e.g. the message of a built-in or custom exception: `raise ValueError("...")`, `raise ExternalServiceError("...") from e`.
 
 If you are unsure, check the signature — don't assume.
 
 ```python
 # ✅
-with open(file="file.txt", mode="r") as f:
+with open(file="file.txt", mode="r") as file_handle:
     ...
-result = some_func(timeout=30, retry=True)
+result = fetch_remote_report(timeout_seconds=30, should_retry=True)
 user = find_user(user_id=42)
 logger.info(msg="Задача завершена", extra={"task_id": task_id})
 
 # ✅ — positional-only parameters, keywords are not allowed
 size = len(items)
-is_user = isinstance(obj, User)
+is_user = isinstance(instance, User)
 
 # ❌
-with open("file.txt", "r") as f:
+with open("file.txt", "r") as file_handle:
     ...
-result = some_func(30, True)
+result = fetch_remote_report(30, True)
 user = find_user(42)
 ```
 
@@ -404,7 +404,7 @@ Run via `make lint` (check) and `make format` (auto-fix).
 Do not introduce code that produces ruff warnings. If a rule must be suppressed, add an inline comment with justification. Always put the justification in a **separate trailing comment** after two spaces (`# noqa: CODE  # justification`, same for `# type: ignore[code]`), never as free text right after the codes — tools may not parse it and report an invalid directive:
 
 ```python
-result = eval(expr)  # noqa: S307  # ввод валидируется выше по стеку
+def handle_message_received(message: Message, context: Context) -> None:  # noqa: ARG001  # параметр требуется сигнатурой колбэка
 ```
 
 The enabled rule set lives in `pyproject.toml` and is the **source of truth** for what ruff enforces. It covers the usual pitfalls (mutable default arguments, naive datetimes, blind `except`, relative imports, bandit security checks), so do not re-check them by hand; if `make lint` reports one, fix the code instead of suppressing the rule.
@@ -523,7 +523,7 @@ This is the one deliberate exception to the rule above. In code that is critical
 def process_job(job_id: int) -> None:
     try:
         job = fetch_job(job_id=job_id)
-        execute(job=job)
+        execute_job(job=job)
     except JobNotFoundError:
         # Ожидаемая ситуация, обработана здесь — WARNING, без проброса.
         logger.warning(msg="Задача не найдена", extra={"job_id": job_id})
@@ -652,10 +652,10 @@ If you must log an object that may contain sensitive fields, implement a `__repr
 
 ```python
 # ✅
-logger.info(msg="Задача завершена", extra={"task_id": task_id, "duration_ms": elapsed})
+logger.info(msg="Задача завершена", extra={"task_id": task_id, "duration_ms": elapsed_ms})
 
 # ❌ — hard to filter/search in log output
-logger.info(msg=f"Задача {task_id} завершена за {elapsed}ms")
+logger.info(msg=f"Задача {task_id} завершена за {elapsed_ms}ms")
 ```
 
 ---
