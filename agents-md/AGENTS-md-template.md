@@ -562,6 +562,11 @@ Run via `make test`; pass extra pytest arguments with `ARGS`, e.g. `make test AR
 - Use `pytest.raises` for expected exceptions — never bare `try/except` in tests.
 - Fixtures go in `conftest.py` at the appropriate scope level.
 - All test functions must have return type `-> None`.
+- **Coverage threshold.** The minimum is set in `pyproject.toml` (`[tool.coverage.report] fail_under`) and enforced by `make test`. Never lower it to get a green run — add tests instead.
+- **No real network in tests.** Unit tests must not call external services. Tests that genuinely need the network or external infrastructure are marked `@pytest.mark.integration` and are kept out of the default run.
+- **Mocking policy.** Mock at the boundaries of the system (HTTP, database, filesystem, clock, randomness), not your own internal code. Over-mocking makes tests pass while the real behaviour is broken.
+- **Parametrization.** Use `@pytest.mark.parametrize` for the same check on several inputs instead of loops or copy-pasted tests.
+- **Async.** If the project uses `asyncio`, test it with `pytest-asyncio`; async tests are `async def test_...() -> None`.
 
 ```python
 # ✅
