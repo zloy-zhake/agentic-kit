@@ -413,9 +413,8 @@ In general, never catch bare `Exception` or `BaseException` — always name the 
 # ✅
 try:
     response = client.get(url=url, timeout=5)
-except httpx.TimeoutException:
-    logger.warning(msg="Request timed out", extra={"url": url})
-    raise
+except httpx.TimeoutException as e:
+    raise ExternalServiceError("Request timed out") from e
 
 # ❌ — swallows everything, hides bugs
 try:
@@ -429,19 +428,22 @@ except Exception:
 This is the one deliberate exception to the rule above. In code that is critical to the project's reliability — entry points, background workers, request handlers, scheduled jobs — add a bare `Exception` catch at the very end of the handler, after all specific exceptions. Its sole purpose is to ensure nothing escapes silently. It must always log the full traceback and either re-raise or perform a safe shutdown/recovery action.
 
 ```python
-# ✅ — critical path with a safety net at the end
+# ✅ — critical path (a boundary: background job) with a safety net at the end
 def process_payment(order_id: int) -> None:
     try:
         order = fetch_order(order_id=order_id)
         charge(order=order)
     except OrderNotFoundError:
+        # Ожидаемая ситуация, обработана здесь — WARNING, без проброса.
         logger.warning(msg="Заказ не найден", extra={"order_id": order_id})
-    except PaymentGatewayError as e:
+    except PaymentGatewayError:
+        # Граница: логируем здесь один раз. Пробрасываем, только чтобы очередь
+        # пометила задачу неудачной и сделала retry; выше по стеку не логируем.
         logger.error(msg="Ошибка платёжного шлюза", extra={"order_id": order_id})
         raise
     except Exception:
         # Непредвиденная ошибка — логируем с трейсбеком и пробрасываем дальше,
-        # чтобы вышестоящий обработчик мог среагировать корректно.
+        # чтобы очередь могла среагировать корректно.
         logger.critical(
             msg="Непредвиденная ошибка при обработке платежа",
             extra={"order_id": order_id},
@@ -452,22 +454,41 @@ def process_payment(order_id: int) -> None:
 
 This pattern is only appropriate at well-defined boundaries. Do not scatter bare `Exception` catches throughout business logic — that defeats the purpose. See the rule about specific exceptions above.
 
-Every `except` block must do at least one of: log, re-raise, or return a meaningful fallback. A bare `pass` is never acceptable.
+### Log where you handle, not where you pass through
+
+Every exception is logged **exactly once**: at the place where it is finally handled, or at the boundary (entry point, worker, request handler). Logging and re-raising in every layer makes one failure produce several records — error counters are inflated, the root cause is buried, and real problems drown in noise.
+
+Every `except` block must do one of the following. A bare `pass` is never acceptable.
+
+1. **Handle it finally** — log once and continue with a meaningful fallback (or stop safely).
+2. **Pass it up** — a bare `raise`, or wrap it with `raise ... from e` to add context. **Do not log** in an intermediate layer: the context travels in the exception chain, and whoever handles it finally logs it with `exc_info=True`.
+3. **Return an explicit fallback** for an expected state that needs no log — with a comment explaining why it is safe.
 
 ```python
-# ✅ — log and re-raise
+# ✅ — handled finally: logged once, execution continues with a fallback
 except ValueError as e:
-    logger.error(msg="Invalid input", extra={"error": str(e)})
-    raise
+    logger.error(msg="Invalid input, default is used", extra={"error": str(e)})
+    return default_value
+
+# ✅ — passed up with context, no log in this layer
+except PaymentGatewayError as e:
+    raise PaymentError("Charge failed") from e
 
 # ✅ — explicit fallback with a comment explaining why it's safe
 except KeyError:
     return default_value  # key is optional; absence is a valid state
 
+# ❌ — log and re-raise in an intermediate layer: every layer above logs it again
+except PaymentGatewayError:
+    logger.error(msg="Ошибка платёжного шлюза")
+    raise
+
 # ❌
 except ValueError:
     pass
 ```
+
+A boundary that re-raises (for example, so a task queue can retry) is the one place that logs; the framework above it must not log the same exception a second time.
 
 ### Always preserve the exception chain
 
@@ -545,7 +566,7 @@ Never call `logging.basicConfig()` inside library or module code — only at the
 |---|---|
 | `DEBUG` | Detailed internal state, variable values, branching decisions — only useful when actively debugging |
 | `INFO` | Normal lifecycle events: startup, shutdown, successful operations, key state transitions |
-| `WARNING` | Something unexpected happened but the application recovered and can continue |
+| `WARNING` | An abnormal or expected-but-notable situation that was handled and execution continues (entity not found, retry succeeded) |
 | `ERROR` | An operation failed and requires attention; the application continues running |
 | `CRITICAL` | The application cannot continue and is about to crash or exit |
 
@@ -559,19 +580,21 @@ logger.critical(msg="Конфигурационный файл не найден
 
 ### What must always be logged
 
-- **Errors and exceptions** — every caught exception at `ERROR` or above, with context.
+- **Errors and exceptions** — every exception exactly once, where it is finally handled or at the boundary (see "Log where you handle, not where you pass through"). The level matches the severity: expected situations that were handled (not found, empty result) at `INFO`/`WARNING`; failed operations at `ERROR`; fatal conditions at `CRITICAL`. Use `exc_info=True` at `ERROR` and above.
 - **Application startup and shutdown** — at `INFO`, including key config values (but not secrets).
 - **External calls** — outgoing HTTP requests, DB queries, and their outcomes at `DEBUG` or `INFO`.
 - **Security-relevant events** — authentication attempts, permission denials, at `WARNING` or above.
 
 ```python
-# ✅ — exception logged with context before re-raising
+# ✅ — handled finally: logged once with context, a fallback is returned
+# (nothing is re-raised, so no layer above will log it again)
 except httpx.HTTPStatusError as e:
     logger.error(
         msg="Внешний сервис вернул ошибку",
         extra={"url": str(e.request.url), "status": e.response.status_code},
+        exc_info=True,
     )
-    raise
+    return fallback_response
 ```
 
 ### What must never be logged
