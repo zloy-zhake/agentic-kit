@@ -648,14 +648,14 @@ One commit, one logical change. Don't mix refactoring with new features, bug fix
 
 ```bash
 # ✅ — atomic, descriptive commits
-git commit -m "добавлена валидация email при регистрации"
-git commit -m "покрыт тестами UserService.create"
-git commit -m "исправлена утечка соединений в DatabasePool"
+git commit --message "добавлена валидация email при регистрации"
+git commit --message "покрыт тестами UserService.create"
+git commit --message "исправлена утечка соединений в DatabasePool"
 
 # ❌ — vague, useless messages
-git commit -m "фиксы"
-git commit -m "wip"
-git commit -m "изменения"
+git commit --message "фиксы"
+git commit --message "wip"
+git commit --message "изменения"
 ```
 
 ### Commit messages must be in Russian
@@ -664,20 +664,20 @@ Write all messages in Russian, using the **short perfective past passive partici
 
 ```bash
 # ✅
-git commit -m "добавлено кэширование результатов внешнего API"
-git commit -m "удалён устаревший модуль legacy_auth"
-git commit -m "переименован get_user в find_user_by_id для ясности"
+git commit --message "добавлено кэширование результатов внешнего API"
+git commit --message "удалён устаревший модуль legacy_auth"
+git commit --message "переименован get_user в find_user_by_id для ясности"
 
 # With a body — when context is needed
-git commit -m "увеличен таймаут запросов к платёжному сервису
+git commit --message "увеличен таймаут запросов к платёжному сервису
 
 Платёжный провайдер стал отвечать медленнее под нагрузкой.
 Таймаут поднят с 5 до 15 секунд на основе их SLA-документации."
 
 # ❌ — wrong language, wrong form
-git commit -m "fix bug"
-git commit -m "добавить валидацию"
-git commit -m "исправлять баги"
+git commit --message "fix bug"
+git commit --message "добавить валидацию"
+git commit --message "исправлять баги"
 ```
 
 ---
