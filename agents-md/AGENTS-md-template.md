@@ -681,6 +681,26 @@ Always confirm with the user before switching branches or creating new ones. Nev
 
 Don't let changes pile up into one large commit. Commit as you complete logical steps: implemented a function — commit, added tests — commit, fixed a bug — commit. This makes reviews easier, lets you roll back to a known-good state, and keeps the project history readable.
 
+### Forbidden operations
+
+Never bypass safeguards or rewrite shared history. If one of these seems necessary, stop and ask the user — do not decide on your own.
+
+- **Never skip hooks or checks:** no `--no-verify` on `git commit` or `git push`. A failing hook or linter means the problem must be fixed, not bypassed.
+- **Never force-push:** no `git push --force` (or `--force-with-lease`), especially to `master`/`main` and `develop`.
+- **Never rewrite published history:** no `git commit --amend`, `git rebase`, or `git reset` on commits that have already been pushed. Amending is allowed only for a local, unpushed commit.
+- **Never discard uncommitted work silently:** no `git reset --hard`, `git clean --force`, or `git restore .` without the user's explicit confirmation.
+
+```bash
+# ✅ — hook failed: fix the cause, then make a new commit
+make lint
+git commit --message "исправлена ошибка типизации в UserService"
+
+# ❌ — bypasses safeguards and rewrites history
+git commit --no-verify --message "исправления"
+git commit --amend            # on an already pushed commit
+git push --force
+```
+
 ### Each commit must be meaningful
 
 One commit, one logical change. Don't mix refactoring with new features, bug fixes with formatting changes, or API changes with test updates. If a commit is hard to describe in a single phrase, it should probably be split.
