@@ -27,6 +27,18 @@ A task is finished only when `make check` (linters plus tests) passes without er
 
 ---
 
+## Scope of Changes
+
+Change only what the task requires. If you notice something else that needs fixing, mention it in your report instead of fixing it on your own.
+
+- **No unrelated refactoring.** Do not rename, reformat, or restructure code that the task does not touch. Mixing it in makes the diff hard to review and a commit hard to describe.
+- **No new dependencies without asking.** Adding a library is a decision for the user: propose it with a short justification and wait for confirmation.
+- **Never edit `poetry.lock` by hand.** Change dependencies only through Poetry commands, and commit `pyproject.toml` and `poetry.lock` together.
+- **Do not touch generated files** (for example, files marked "auto-generated", migrations produced by a tool, compiled artifacts). Change the source or the generator and regenerate.
+- **Do not change tool configuration to make a check pass.** Settings for ruff, mypy, pytest, and coverage in `pyproject.toml` are changed only when the task is about them and the user agrees.
+
+---
+
 ## Environment & Dependencies
 
 This project uses **Poetry** for dependency and virtual environment management.
