@@ -44,7 +44,7 @@ Change only what the task requires. If you notice something else that needs fixi
 This project uses **Poetry** for dependency and virtual environment management.
 
 ```bash
-poetry install              # install all dependencies
+poetry install              # install all dependencies (recurring: via `make install`)
 poetry add <pkg>            # add a runtime dependency
 poetry add --group dev <pkg>  # add a dev dependency
 poetry run <cmd>            # run a command inside the venv
@@ -70,7 +70,7 @@ When a dependency, build tool, or base image is first introduced into the projec
 
 ## Terminal Commands
 
-When running shell commands, always prefer long option names (starting with `--`) over short ones (starting with `-`) wherever the tool supports them. Long names are self-documenting and make commands readable without consulting the man page.
+When running shell commands, always prefer long option names (starting with `--`) over short ones (starting with `-`) wherever the tool supports them. Long names are self-documenting and make commands readable without consulting the man page. The examples below show only the style of flags; recurring checks and formatting are run through `make` (see "Makefile").
 
 ```bash
 # ✅ — intent is immediately clear
@@ -89,17 +89,19 @@ git switch -c feature/add-email-validation
 
 This applies to all CLI tools used in the project: `pytest`, `mypy`, `ruff`, `git`, `poetry`, and any others. If a flag has no long form, use the short one and add a comment explaining it.
 
+**Run only commands that finish on their own.** Never start a command that waits for input or runs until interrupted: interactive shells and prompts, follow/watch modes (`--follow`, `--watch`), and servers or workers in the foreground (for example `make run` for a service). A hung command blocks the whole session. Only servers and workers may be started as long-running processes: if you need one, run it in the background with a timeout and stop it afterwards, or ask the user to start it. Follow/watch modes and interactive sessions are never allowed, not even in the background.
+
 ---
 
 ## Makefile
 
 **Recurring operations go through `make`.** This covers installing dependencies, running tests, linting, formatting, starting the app, and cleaning up. The Makefile is the single entry point: it guarantees that developers and agents run the same command with the same flags.
 
-**One-off and infrastructure operations may call tools directly.** Examples: `poetry add <pkg>`, `poetry lock`, ad-hoc diagnostics, and commands inside a `Dockerfile` where `make` may not be available.
+**One-off and infrastructure operations may call tools directly.** Examples: `poetry add <pkg>`, ad-hoc diagnostics, and commands inside a `Dockerfile` where `make` may not be available.
 
-**`poetry run ...` commands shown in other sections of this file are reference only.** They illustrate what the matching `make` target runs under the hood. They are not an instruction to type them by hand for recurring tasks.
+**`poetry run <cmd>` is for one-off calls** (for example, a single test, see "Testing"). It does not replace `make` targets for recurring tasks.
 
-Rule of thumb: if you are about to run the same command a second time, or it will become part of the regular workflow, add a `make` target instead of repeating the long command.
+Rule of thumb: if you are about to run the same command a second time, or it will become part of the regular workflow, propose adding a `make` target instead of repeating the long command, and wait for the user's confirmation before editing the `Makefile`.
 
 ```bash
 make install       # install all dependencies (poetry install)
@@ -119,13 +121,13 @@ make help   # list all available targets
 
 Only the standard targets are listed here. What exactly each one runs is defined in the project's `Makefile`; do not duplicate those commands in this file.
 
-**If the `Makefile` or a standard target is missing**, do not replace it with your own command or invent a target on the fly. Report it to the user and propose adding the target; until then the Definition of Done cannot be confirmed, and you must say so explicitly.
+**If the `Makefile` or a standard target (including the `docker-*` targets named in this file) is missing**, do not replace it with your own command or invent a target on the fly. Report it to the user and propose adding the target; until then the Definition of Done cannot be confirmed, and you must say so explicitly.
 
 ---
 
 ## Docker & Docker Compose
 
-The project can be built and run inside Docker. Recurring Docker operations are wrapped in `make` targets — use those. One-off operations (viewing logs, running a command in a container) may call `docker compose` directly, but an agent must run only commands that finish on their own: never `docker compose logs --follow` and never an interactive shell. Use `docker compose logs --no-color --tail=200` and `docker compose exec --no-TTY <service> <command>` instead.
+The project can be built and run inside Docker. Recurring Docker operations are wrapped in `make` targets — use those. One-off operations (viewing logs, running a command in a container) may call `docker compose` directly, but the rule about commands that finish on their own (see "Terminal Commands") applies: never `docker compose logs --follow` and never an interactive shell. Use `docker compose logs --no-color --tail=200` and `docker compose exec --no-TTY <service> <command>` instead.
 
 ```bash
 make docker-build    # build the runtime image
