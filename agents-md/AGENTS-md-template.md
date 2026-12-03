@@ -152,18 +152,9 @@ poetry run pytest --cov=src --cov-report=term-missing
 poetry run mypy .
 ```
 
-Keep targets short, composable, and documented with a `##` comment. Targets accept extra arguments through `ARGS`, so a single test or a filter can still be run without bypassing `make`. `make help` is built from the same comments:
+Keep targets short, composable, and documented with a `##` comment — `make help` is built from those comments. Targets accept extra arguments through `ARGS`, so a single test or a filter can still be run without bypassing `make` (`make test ARGS="-k email"`).
 
-```makefile
-.PHONY: test
-test:  ## Запустить тесты (доп. аргументы pytest — через ARGS="...")
-	poetry run pytest --cov=src --cov-report=term-missing $(ARGS)
-
-.PHONY: help
-help:  ## Показать доступные цели
-	@grep --extended-regexp '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
-		| awk 'BEGIN {FS = ":.*?## "}; {printf "%-15s %s\n", $$1, $$2}'
-```
+All targets used in this file are defined in one place: [`Makefile.template`](Makefile.template), next to this template. Copy it into the project as `Makefile` and adjust it; do not duplicate target definitions elsewhere.
 
 ---
 
@@ -181,41 +172,7 @@ make docker-shell    # open a shell inside the app container
 make docker-test     # run the test suite inside Docker
 ```
 
-Add the corresponding targets to the `Makefile` if they don't exist yet. Images are tagged with the current Git commit, never with `latest` — a mutable tag does not tell you which code is running and makes rollbacks impossible:
-
-```makefile
-IMAGE ?= myproject
-TAG ?= $(shell git rev-parse --short HEAD)
-
-.PHONY: docker-build
-docker-build:  ## Собрать рабочий образ с тегом из коммита Git
-	docker build --tag $(IMAGE):$(TAG) .
-
-.PHONY: docker-up
-docker-up:  ## Запустить все сервисы в фоновом режиме
-	docker compose up --detach --build
-
-.PHONY: docker-down
-docker-down:  ## Остановить и удалить контейнеры и сети (тома сохраняются)
-	docker compose down --remove-orphans
-
-.PHONY: docker-clean
-docker-clean:  ## ОПАСНО: удалить также тома (данные БД будут потеряны)
-	docker compose down --volumes --remove-orphans
-
-.PHONY: docker-logs
-docker-logs:  ## Следить за логами всех запущенных контейнеров
-	docker compose logs --follow
-
-.PHONY: docker-shell
-docker-shell:  ## Открыть интерактивную оболочку в контейнере приложения
-	docker compose exec app bash
-
-.PHONY: docker-test
-docker-test:  ## Запустить тесты внутри Docker
-	docker build --target test --tag $(IMAGE):test .
-	docker run --rm $(IMAGE):test poetry run pytest --cov=src --cov-report=term-missing
-```
+The targets are defined in [`Makefile.template`](Makefile.template). Images are tagged with the current Git commit, never with `latest` — a mutable tag does not tell you which code is running and makes rollbacks impossible.
 
 `make docker-clean` deletes data. Never run it without the user's explicit confirmation.
 
@@ -481,23 +438,7 @@ poetry run ruff format .                 # format files
 poetry run ruff format --check --diff .  # check without changing files
 ```
 
-`make format` applies import sorting and formatting; `make lint` only checks and never changes files:
-
-```makefile
-.PHONY: format
-format:  ## Отформатировать код и отсортировать импорты (ruff)
-	poetry run ruff check --select I --fix .
-	poetry run ruff format .
-
-.PHONY: lint
-lint:  ## Все проверки без изменения файлов (ruff, mypy)
-	poetry run ruff check .
-	poetry run ruff format --check .
-	poetry run mypy .
-
-.PHONY: check
-check: lint test  ## Полная проверка перед завершением работы: линтеры и тесты
-```
+`make format` applies import sorting and formatting; `make lint` only checks and never changes files; `make check` runs `lint` and `test`. The targets are defined in [`Makefile.template`](Makefile.template).
 
 ---
 
@@ -589,12 +530,6 @@ def test_user(): ...
 - **Treat all external input as untrusted** — HTTP requests, files, environment variables, queue messages. Validate type, range, and size at the boundary before using the data.
 - **Avoid dangerous calls:** no `eval` / `exec` / `pickle.loads` on untrusted data, no `subprocess` with `shell=True` and user input, no `yaml.load` without a safe loader. Build SQL only with parameterized queries — never with string formatting or f-strings. Ruff's `S` rules (bandit) flag most of these; do not suppress them without a justification.
 - **Audit dependencies.** `make audit` runs `pip-audit` and reports dependencies with known vulnerabilities. Update the affected package to the latest stable version; do not ignore a finding silently. `pip-audit` is a dev dependency (`poetry add --group dev pip-audit`) and needs network access, so run it before a release rather than as part of `make check`.
-
-```makefile
-.PHONY: audit
-audit:  ## Проверить зависимости на известные уязвимости (pip-audit)
-	poetry run pip-audit
-```
 
 ---
 
