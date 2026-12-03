@@ -515,7 +515,8 @@ Exception messages are Russian because they end up in logs and tracebacks next t
 
 ## Documentation
 
-- Write docstrings for **every** function, method, and class.
+- Write docstrings for every **public** module, class, function, and method.
+- **Exceptions — no docstring needed** for: test functions (a descriptive name is their documentation), and trivial private helpers whose name and signature fully explain them (for example, a one-line `_is_empty`). If a helper contains a non-obvious *why*, document it.
 - **Language: Russian.**
 - **Scope: all project files**, not only Python — comments in `Dockerfile`, `Makefile` (including the `##` help text shown by `make help`), YAML, SQL, and shell scripts are also written in Russian. Identifiers, code, and technical markers (`# noqa`, `# type: ignore`, `# syntax=...`, `Args:`, `Returns:`, CLI flags) stay in English. Annotations in this template that explain an example to the reader (`# ✅`, `# ❌`, file-name labels such as `# .env`) are not part of the example and are not copied into a project.
 - **Format: Google Docstring style.**
