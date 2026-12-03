@@ -140,19 +140,19 @@ make help   # list all available targets
 # ✅ recurring task — via make
 make lint
 make test
-make test ARGS="tests/test_users.py::test_user_creation_sets_default_role"
-make test ARGS="-k email"  # -k has no long form in pytest
 
 # ✅ one-off task — direct call is fine
 poetry add httpx
 poetry lock
+poetry run pytest tests/test_users.py::test_user_creation_sets_default_role  # one test, no coverage
+poetry run pytest -k email  # -k has no long form in pytest
 
 # ❌ recurring task run by hand — will drift from the Makefile
 poetry run pytest --cov=src --cov-report=term-missing
 poetry run mypy .
 ```
 
-Keep targets short, composable, and documented with a `##` comment — `make help` is built from those comments. Targets accept extra arguments through `ARGS`, so a single test or a filter can still be run without bypassing `make` (`make test ARGS="-k email"`).
+Keep targets short, composable, and documented with a `##` comment — `make help` is built from those comments. Running a single test or a filter is a one-off operation: call pytest directly (see the example above) instead of adding arguments to `make test`.
 
 All targets used in this file are defined in one place: [`Makefile.template`](Makefile.template), next to this template. Copy it into the project as `Makefile` and adjust it; do not duplicate target definitions elsewhere.
 
@@ -490,7 +490,7 @@ poetry run pytest --exitfirst                               # stop on first fail
 poetry run pytest --cov=src --cov-report=term-missing       # with coverage
 ```
 
-Run via `make test`; pass extra pytest arguments with `ARGS`, e.g. `make test ARGS="--exitfirst"`.
+Run the full suite via `make test`. A single test or a filter is a one-off operation: run `poetry run pytest <path>::<test>` directly — it runs without coverage (the Makefile passes `--cov`, a direct call does not), so the coverage threshold does not apply to it.
 
 ### Conventions
 

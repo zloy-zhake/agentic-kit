@@ -21,8 +21,8 @@ run:  ## Запустить приложение
 	poetry run python -m myproject
 
 .PHONY: test
-test:  ## Запустить тесты (доп. аргументы pytest — через ARGS="...")
-	poetry run pytest --cov=src --cov-report=term-missing $(ARGS)
+test:  ## Запустить все тесты с покрытием
+	poetry run pytest --cov=src --cov-report=term-missing
 
 .PHONY: format
 format:  ## Отформатировать код и отсортировать импорты (ruff)
