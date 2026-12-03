@@ -552,7 +552,7 @@ except Exception:
 
 ### Catch-all handler in critical paths
 
-This is the one deliberate exception to the rule above. In code that is critical to the project's reliability — entry points, background workers, request handlers, scheduled jobs — add a bare `Exception` catch at the very end of the handler, after all specific exceptions. Its sole purpose is to ensure nothing escapes silently. It must always log the full traceback and either re-raise or perform a safe shutdown/recovery action. Ruff's `BLE001` flags this catch, so suppress it explicitly with a justification (`# noqa: BLE001  # justification`).
+This is the one deliberate exception to the rule above. In code that is critical to the project's reliability — entry points, background workers, request handlers, scheduled jobs — add a bare `Exception` catch at the very end of the handler, after all specific exceptions. Its sole purpose is to ensure nothing escapes silently. It must always log the full traceback and either re-raise or perform a safe shutdown/recovery action. Ruff's `BLE001` does not flag a handler that re-raises or logs the traceback with `exc_info=True`, so this pattern needs no `# noqa`. If ruff does flag a catch-all that neither re-raises nor logs the traceback, fix the handler instead of suppressing the rule.
 
 ```python
 # ✅ — critical path (a boundary: background job) with a safety net at the end
@@ -572,7 +572,7 @@ def process_payment(order_id: int) -> None:
             exc_info=True,
         )
         raise
-    except Exception:  # noqa: BLE001  # страховочный обработчик на границе
+    except Exception:
         # Непредвиденная ошибка — логируем с трейсбеком и пробрасываем дальше,
         # чтобы очередь могла среагировать корректно.
         logger.critical(
