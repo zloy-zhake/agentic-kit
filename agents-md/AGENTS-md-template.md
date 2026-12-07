@@ -70,19 +70,19 @@ When a dependency, build tool, or base image is first introduced into the projec
 
 ## Terminal Commands
 
-When running shell commands, always prefer long option names (starting with `--`) over short ones (starting with `-`) wherever the tool supports them. Long names are self-documenting and make commands readable without consulting the man page. The examples below show only the style of flags; recurring checks and formatting are run through `make` (see "Makefile").
+When running shell commands, always prefer long option names (starting with `--`) over short ones (starting with `-`) wherever the tool supports them. Long names are self-documenting and make commands readable without consulting the man page. The examples below are one-off commands; recurring checks and formatting go through `make` (see "Makefile").
 
 ```bash
 # ✅ — intent is immediately clear
-pytest --verbose --exitfirst --cov=src --cov-report=term-missing
-ruff format --check --diff .
-ruff check --quiet --fix .
+poetry run pytest --verbose --exitfirst tests/billing/test_invoice_status.py
+poetry add --group=dev pytest-asyncio
+docker compose logs --no-color --tail=200 app
 git commit --message "добавлена валидация email"
 git switch --create feature/add-email-validation
 
 # ❌ — requires mental decoding
-pytest -v -x --cov=src
-ruff check -q --fix .
+poetry run pytest -v -x tests/billing/test_invoice_status.py
+poetry add -G dev pytest-asyncio
 git commit -m "добавлена валидация email"
 git switch -c feature/add-email-validation
 ```
