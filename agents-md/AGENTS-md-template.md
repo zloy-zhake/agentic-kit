@@ -502,6 +502,96 @@ def test_user_creation_sets_default_role() -> None:
 def test_user(): ...
 ```
 
+### Test Behaviour, Not Implementation
+
+Tests check business requirements, not how the code happens to be written today.
+
+- **Test through the public interface.** Call the functions and classes that the rest of the code uses; do not call private `_helpers` directly or read private attributes.
+- **Name the test after the requirement** it checks — `test_unpaid_invoice_older_than_30_days_is_overdue`, not `test_check_dates` or `test_is_overdue_2`.
+- **Mock only at the boundaries:** network, clock, filesystem, external services. Do not mock the project's own code just to assert that it calls itself (`assert_called_once` on an internal helper).
+- **A refactoring that keeps behaviour must not break tests.** If it does, the test was tied to the implementation — rewrite the test, do not keep the old structure for its sake.
+
+```python
+# ✅ — проверяется требование через публичный интерфейс
+def test_unpaid_invoice_older_than_30_days_is_overdue() -> None:
+    invoice = Invoice(invoice_id=1, amount_cents=10_000, is_paid=False, issued_on=date(2026, 1, 1))
+    assert is_overdue(invoice=invoice, today=date(2026, 2, 15))
+
+
+# ❌ — проверяется устройство кода: приватный хелпер и факт вызова
+def test_is_overdue() -> None:
+    with patch("myproject.billing.invoice_status._days_since_issue") as days_mock:
+        is_overdue(invoice=invoice, today=today)
+    days_mock.assert_called_once()
+```
+
+### Cover Positive and Negative Cases
+
+For every behaviour, write a test for the case where it happens and a test for the case where it must not: invalid input, boundary values, a forbidden state. A negative test asserts the **specific** exception (see "Use custom exception classes"), not just that something failed.
+
+```python
+# ✅ — «срабатывает»
+def test_paying_unpaid_invoice_marks_it_paid() -> None:
+    paid_invoice = pay_invoice(invoice=unpaid_invoice)
+    assert paid_invoice.is_paid
+
+
+# ✅ — «не срабатывает»
+def test_paying_already_paid_invoice_is_rejected() -> None:
+    with pytest.raises(expected_exception=InvoiceAlreadyPaidError):
+        pay_invoice(invoice=paid_invoice)
+
+
+# ❌ — только happy path, а негативная проверка ловит что угодно
+def test_pay_invoice() -> None:
+    assert pay_invoice(invoice=unpaid_invoice).is_paid
+    with pytest.raises(expected_exception=Exception):
+        pay_invoice(invoice=paid_invoice)
+```
+
+### Expected Values Come from Requirements, Not from the Code
+
+A test must not lock in a bug.
+
+- **Take the expected value from the requirement** — the task, the spec, the domain rule. Never run the code and copy its output into the `assert`: such a test confirms whatever the code does, including its bugs.
+- **If a test fails because the code is wrong, do not adjust the test.** Do not change the expected value, and do not mark the test `skip` / `xfail` to make it pass. If the bug is within the task, fix the code; if it is outside, report it to the user (see "Scope of Changes").
+- **Every fixed bug gets a regression test** that fails before the fix and passes after it. Name it after the correct behaviour, not after the bug.
+
+```python
+# ✅ — регрессионный тест: срок оплаты в последний день ещё не просрочен
+def test_invoice_due_today_is_not_overdue() -> None:
+    assert not is_overdue(invoice=invoice_due_on_2026_02_15, today=date(2026, 2, 15))
+
+
+# ❌ — ожидание подогнано под текущий (ошибочный) вывод кода
+def test_invoice_due_today() -> None:
+    assert is_overdue(invoice=invoice_due_on_2026_02_15, today=date(2026, 2, 15))  # так сейчас возвращает код
+```
+
+### Parametrized Tests
+
+When the same check runs on several inputs, use `@pytest.mark.parametrize` with readable `ids` instead of copy-pasted tests or a loop inside one test: each case is reported separately and the first failure does not hide the rest.
+
+Do not parametrize **different** behaviours into one test: if the test body needs an `if` to choose what to expect, split it into separate tests.
+
+```python
+# ✅
+@pytest.mark.parametrize(
+    argnames=("days_since_issue", "is_expected_overdue"),
+    argvalues=[(29, False), (30, False), (31, True)],
+    ids=["before_due_date", "on_due_date", "after_due_date"],
+)
+def test_invoice_is_overdue_only_after_30_days(days_since_issue: int, is_expected_overdue: bool) -> None:
+    invoice = make_unpaid_invoice(days_since_issue=days_since_issue)
+    assert is_overdue(invoice=invoice, today=TODAY) == is_expected_overdue
+
+
+# ❌ — цикл внутри теста: первый упавший случай скрывает остальные
+def test_overdue() -> None:
+    for days, expected in [(29, False), (30, False), (31, True)]:
+        assert is_overdue(invoice=make_unpaid_invoice(days_since_issue=days), today=TODAY) == expected
+```
+
 ---
 
 ## Security
