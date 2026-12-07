@@ -314,6 +314,7 @@ Every name must be detailed and unambiguous: a reader should understand what it 
 - **Variables, parameters, attributes:** nouns that say what the value holds, including the unit when it matters — `retry_delay_seconds`, `active_user_ids`, not `d`, `tmp`, `lst`.
 - **Booleans:** a question form — `is_active`, `has_permission`, `should_retry`.
 - **Classes:** nouns describing the entity or role — `PaymentGatewayClient`, not `Manager` or `Helper`.
+- **Modules and packages:** lowercase `snake_case` nouns that name the responsibility of what is inside — `invoice_repository.py`, `payment_gateway_client.py`, `billing/`. No dumping-ground names (`utils.py`, `helpers.py`, `common.py`, `misc.py`) and no names that shadow the standard library or installed packages (`email.py`, `logging.py`, `httpx.py`).
 - **No abbreviations and no one-letter names**, except universally established ones (`id`, `url`, `http`) and the conventional `e` for a caught exception, as in `except ... as e`.
 
 ```python
@@ -324,6 +325,24 @@ retry_delay_seconds = calculate_retry_delay(attempt=attempt_number)
 # ❌
 def get_inv(c: int) -> list[Invoice]: ...
 d = calc(n)
+```
+
+```text
+# ✅ — имя модуля говорит, что внутри
+myproject/
+    billing/
+        invoice_repository.py
+        payment_gateway_client.py
+        retry_delay_calculation.py
+    notifications/
+        email_message_sender.py
+
+# ❌ — свалка, сокращения, тень stdlib
+myproject/
+    utils.py
+    helpers.py
+    inv_repo.py
+    email.py
 ```
 
 ### Named Parameters
