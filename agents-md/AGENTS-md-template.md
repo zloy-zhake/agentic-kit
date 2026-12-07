@@ -140,41 +140,11 @@ Images built for delivery with `make docker-build` are tagged with the current G
 
 ### Environment variables
 
-Never bake secrets into the image. Pass them through a `.env` file that is **never committed** (add it to `.gitignore`). Docker Compose picks it up automatically:
+Never bake secrets into the image. Pass them through a `.env` file that is **never committed** (add it to `.gitignore`); Docker Compose picks it up automatically.
 
-```bash
-# .env  (только локально, не коммитится)
-DATABASE_URL=postgresql://user:password@db:5432/myproject
-SECRET_KEY=your-secret-key
-POSTGRES_USER=user
-POSTGRES_PASSWORD=password
-POSTGRES_DB=myproject
-```
+Give each service only the variables it needs. The application gets the whole `.env` through `env_file`; the database gets only its own `POSTGRES_*` variables through `environment` (as `${POSTGRES_USER}` and so on), so it never sees `SECRET_KEY`. If the application genuinely needs a value, it receives it, even if another service uses it too. Do not split `.env` into per-service files: that duplicates values and breaks `${VAR}` substitution in `compose.yaml`, which reads only the root `.env`.
 
-Give each service only the variables it needs. The application gets the whole `.env` through `env_file`; the database gets only its own `POSTGRES_*` variables through `environment`, so it never sees `SECRET_KEY`. The principle is limited by what a service legitimately needs: if the application requires a value to work (even one that overlaps with another service's variables), it receives it. Do not split `.env` into per-service files just to tighten isolation — that duplicates values and breaks `${VAR}` substitution in `compose.yaml`, which reads only the root `.env`. Make the application wait until the database is actually ready, not merely started:
-
-```yaml
-services:
-  app:
-    build: .
-    env_file:
-      - .env
-    depends_on:
-      db:
-        condition: service_healthy
-
-  db:
-    image: postgres:<latest-stable-version>-alpine
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready --username=${POSTGRES_USER} --dbname=${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-```
+Make the application wait until the database is actually ready, not merely started: give the database service a `healthcheck` (for PostgreSQL, `pg_isready --username=... --dbname=...`) and declare the dependency as `depends_on: {db: {condition: service_healthy}}`.
 
 Provide a `.env.example` file with all required keys and placeholder values — this is the contract for anyone setting up the project:
 
@@ -201,48 +171,10 @@ Tests run in a dedicated `test` stage of the `Dockerfile` (see below): the runti
 - **Dependencies in a separate layer** before the source code, so the cache is not invalidated on every code change. Install with `--no-root` first (the sources are not copied yet), then install the project itself after `COPY src/`.
 - **Pin Poetry.** `pip install poetry==<latest-stable-version>` in the `builder` stage is the only allowed `pip install`. Use the latest stable Poetry at project creation. If the pinned version differs from the local one, report it; do not change either side without agreement.
 - **Run as a non-root user**, with a fixed UID and `COPY --chown`; `USER` goes last, right before `CMD`.
+- **Keep the venv inside the project** (`POETRY_VIRTUALENVS_IN_PROJECT=true` in `builder`), copy `/app/.venv` into `runtime` and put `/app/.venv/bin` first in `PATH`. Otherwise Poetry creates the venv in its cache and `runtime` has nothing to copy.
+- **Stage order: `builder` → `test` → `runtime`.** `test` is built `FROM builder` and adds dev dependencies and `tests/`; `runtime` is built from a fresh `python:<version>-slim` image and is the last stage, so a plain `docker build` produces it and `--target test` selects the tests.
+- **Set `PYTHONUNBUFFERED=1`** in `runtime` so that log output reaches the container logs immediately; also `PYTHONDONTWRITEBYTECODE=1`.
 - **Always have a `.dockerignore`.**
-
-```dockerfile
-# Плейсхолдеры: заменить найденными актуальными стабильными версиями (см. "Dependency versions")
-ARG PYTHON_VERSION=<latest-stable-version>
-ARG POETRY_VERSION=<latest-stable-version>
-
-# --- builder: единственное место, где нужны Poetry и инструменты сборки ---
-FROM python:${PYTHON_VERSION}-slim AS builder
-ARG POETRY_VERSION
-ENV POETRY_VIRTUALENVS_IN_PROJECT=true \
-    POETRY_NO_INTERACTION=1
-WORKDIR /app
-RUN pip install --no-cache-dir poetry==${POETRY_VERSION}
-
-# Слой с зависимостями: кешируется, пока не меняются pyproject.toml и poetry.lock
-COPY pyproject.toml poetry.lock ./
-RUN poetry install --no-ansi --only=main --no-root
-
-# Исходники копируем после зависимостей, чтобы не сбрасывать кеш, затем ставим сам проект
-COPY src/ ./src/
-RUN poetry install --no-ansi --only=main
-
-# --- test: dev-зависимости и тесты; в рабочий образ не попадает ---
-FROM builder AS test
-RUN poetry install --no-ansi --with=dev
-COPY tests/ ./tests/
-
-# --- runtime: без Poetry, от непривилегированного пользователя ---
-FROM python:${PYTHON_VERSION}-slim AS runtime
-ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    PATH="/app/.venv/bin:$PATH"
-WORKDIR /app
-RUN useradd --create-home --uid 1000 appuser
-COPY --from=builder --chown=appuser:appuser /app/.venv ./.venv
-COPY --from=builder --chown=appuser:appuser /app/src ./src
-USER appuser
-CMD ["python", "-m", "myproject"]
-```
-
-`runtime` is the last stage, so a plain `docker build` produces it; `--target test` selects the test stage. `PYTHONUNBUFFERED=1` makes sure log output reaches the container logs immediately.
 
 `.dockerignore` keeps secrets and junk out of the build context. Without it, a single `COPY . .` would bake `.env` into an image layer, and any change in a cache directory would invalidate the build cache.
 
