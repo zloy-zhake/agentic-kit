@@ -21,17 +21,30 @@ Do not make assumptions to avoid asking — a wrong assumption costs more to fix
 A task is finished only when `make check` (linters plus tests) passes without errors. Before reporting a task as done, run it and read its output.
 
 - If something fails, say so and show the failing output. Never present the work as done.
-- Never mask a failure to get a green run: do not skip or delete tests, lower the coverage threshold, weaken the lint or mypy configuration, or add `# noqa` / `# type: ignore` just to silence a check. A suppression is acceptable only with a justification, following the format in "Linting — ruff", and every such case must be listed in your report.
-- If a check was already failing before your changes, report that separately instead of hiding it or silently fixing unrelated code. To tell old failures from your own, when the task touches code, run `make check` before your first edit and keep that result. The task is then done when your changes add no new failures and every pre-existing one is listed in the report; state explicitly that `make check` is not fully green.
+- Never mask a failure to get a green run: do not skip or delete tests, lower the coverage threshold, weaken the lint or mypy configuration, or add `# noqa` / `# type: ignore` just to silence a check. A suppression is acceptable only with a justification, following the format in "Linting and Formatting — ruff".
+- If a check was already failing before your changes, report it separately instead of hiding it or silently fixing unrelated code. To tell old failures from your own, when the task touches code, run `make check` before your first edit and keep that result. The task is then done when your changes add no new failures and every pre-existing one is reported; state explicitly that `make check` is not fully green.
 - If you could not run a check, say so explicitly rather than assuming it would pass.
 - If you changed the `Dockerfile`, `compose.yaml`, `.dockerignore`, `pyproject.toml`, or `poetry.lock`, `make check` does not verify the image build: also run `make docker-build` and `make docker-test`, or say explicitly that you could not (for example, Docker is unavailable).
-- Integration tests are not part of `make check`. If the code you changed is covered by them, run them too when the environment allows it; if it does not (no network, no access to the external service), say explicitly in your report that they were not run.
+- Integration tests are not part of `make check`. If the code you changed is covered by them, run them too when the environment allows it; if it does not (no network, no access to the external service), say explicitly that they were not run.
+
+### Final report
+
+The final report is your last message to the user when you finish a task: what was done and in what state you leave it. The rules throughout this file require some facts to be reported instead of decided silently, and they are collected here so that none is lost. Go through the checklist before sending the report. Include every item that applies, and leave out items that do not apply rather than writing "none" for each.
+
+1. **What was done.** The changes in a few sentences, the branch, and the commits.
+2. **`make check` result.** Green, or not fully green: failures caused by your changes (with the failing output) listed separately from the failures that were there before your first edit.
+3. **Checks that were not run, and why:** `make check` itself, `make docker-build` / `make docker-test` after changes to the files listed above, integration tests that cover the changed code.
+4. **Suppressions.** Every `# noqa` and `# type: ignore` you added, with its justification.
+5. **Dependencies and versions.** Every added library with its version. If the version chosen by `poetry add` differs from the newest release on PyPI: both versions and the resulting changes to `pyproject.toml` and `poetry.lock`. Also report available updates and security fixes you found, and a pinned Poetry version that differs from the local one (see "Dependency versions").
+6. **Missing infrastructure.** A missing `Makefile` or standard target, which means the Definition of Done could not be confirmed (see "Makefile").
+7. **Problems outside the task.** Anything you noticed but did not fix (see "Scope of Changes"), including bugs revealed by tests (see "Expected Values Come from Requirements, Not from the Code").
+8. **Decisions waiting for the user.** Proposals you made and did not act on: a new dependency, a version bump, a new `make` target, an abstraction.
 
 ---
 
 ## Scope of Changes
 
-Change only what the task requires. If you notice something else that needs fixing, mention it in your report instead of fixing it on your own.
+Change only what the task requires. If you notice something else that needs fixing, mention it in the final report (see "Final report") instead of fixing it on your own.
 
 - **No unrelated refactoring.** Do not rename, reformat, or restructure code that the task does not touch. Mixing it in makes the diff hard to review and a commit hard to describe.
 - **No new dependencies without asking.** Adding a library is a decision for the user: propose it with a short justification and wait for confirmation.
@@ -44,13 +57,17 @@ Change only what the task requires. If you notice something else that needs fixi
 This project uses **Poetry** for dependency and virtual environment management.
 
 ```bash
-poetry install              # install all dependencies (recurring: via `make install`)
-poetry add <pkg>            # add a runtime dependency
-poetry add --group dev <pkg>  # add a dev dependency
-poetry run <cmd>            # run a command inside the venv
+poetry install              # установить все зависимости (регулярно — через `make install`)
+poetry add <pkg>            # добавить runtime-зависимость
+poetry add --group dev <pkg>  # добавить dev-зависимость
+poetry run <cmd>            # выполнить команду внутри venv
 ```
 
 **Never use `pip install` directly.** All dependencies must go through Poetry and be committed to `pyproject.toml` and `poetry.lock`. The only exception is installing Poetry itself in a Docker build stage (pinned version, see the Docker section).
+
+### Python version
+
+The project targets **Python 3.15** — any 3.15.x patch release. The constraint in `pyproject.toml` is `>=3.15,<3.16`, so Poetry resolves dependencies against 3.15 only. Use the language features available in 3.15. Moving to 3.16 is a version bump and is the user's decision (see "Dependency versions").
 
 ### Dependency versions
 
@@ -64,7 +81,7 @@ When a dependency, build tool, or base image is first introduced into the projec
 - Look up the current version in its source of truth (PyPI, the image registry, the project's release page) — never take it from memory or from examples. Placeholders such as `<latest-stable-version>` must be replaced with a looked-up value before use.
 - If the current version cannot be looked up (no network access, registry unreachable), stop and ask the user. Do not substitute a version "from memory" or leave a placeholder in place.
 - If the latest stable release breaks something or conflicts with another dependency at introduction time, report it and discuss it separately instead of pinning an older version on your own.
-- If the version chosen by `poetry add` differs from the latest one, do not continue work that depends on that library until the user answers, and list the resulting changes to `pyproject.toml` and `poetry.lock` in your report.
+- If the version chosen by `poetry add` differs from the latest one, do not continue work that depends on that library until the user answers, and list the resulting changes to `pyproject.toml` and `poetry.lock` in the final report (see "Final report").
 
 ---
 
@@ -73,14 +90,14 @@ When a dependency, build tool, or base image is first introduced into the projec
 When running shell commands, always prefer long option names (starting with `--`) over short ones (starting with `-`) wherever the tool supports them. Long names are self-documenting and make commands readable without consulting the man page. The examples below are one-off commands; recurring checks and formatting go through `make` (see "Makefile").
 
 ```bash
-# ✅ — intent is immediately clear
+# ✅ — намерение понятно сразу
 poetry run pytest --verbose --exitfirst tests/billing/test_invoice_status.py
 poetry add --group=dev pytest-asyncio
 docker compose logs --no-color --tail=200 app
 git commit --message "добавлена валидация email"
 git switch --create feature/add-email-validation
 
-# ❌ — requires mental decoding
+# ❌ — требует расшифровки
 poetry run pytest -v -x tests/billing/test_invoice_status.py
 poetry add -G dev pytest-asyncio
 git commit -m "добавлена валидация email"
@@ -104,19 +121,19 @@ This applies to all CLI tools used in the project: `pytest`, `mypy`, `ruff`, `gi
 Rule of thumb: if you are about to run the same command a second time, or it will become part of the regular workflow, propose adding a `make` target instead of repeating the long command, and wait for the user's confirmation before editing the `Makefile`.
 
 ```bash
-make install       # install all dependencies (poetry install)
-make test          # run the test suite
-make lint          # run all checks without changing files (ruff, mypy)
-make format        # auto-format and sort imports (ruff)
-make check         # full check before finishing a task: lint + test
-make run           # start the application
-make clean         # remove build artifacts and caches
+make install       # установить все зависимости (poetry install)
+make test          # запустить тесты
+make lint          # все проверки без изменения файлов (ruff, mypy)
+make format        # отформатировать код и отсортировать импорты (ruff)
+make check         # полная проверка перед завершением задачи: lint + test
+make run           # запустить приложение
+make clean         # удалить артефакты сборки и кэши
 ```
 
 Before running anything, check whether a target already exists:
 
 ```bash
-make help   # list all available targets
+make help   # показать все доступные цели
 ```
 
 Only the standard targets are listed here. What exactly each one runs is defined in the project's `Makefile`; do not duplicate those commands in this file.
@@ -196,47 +213,31 @@ If the `Dockerfile` starts copying another path, add a matching `!` line.
 
 ## Code Style & Conventions
 
+### Project Layout
+
+The project uses the **`src` layout**:
+
+```text
+pyproject.toml
+src/
+    myproject/                    # импортируемый пакет: весь код приложения здесь
+        __init__.py
+        billing/
+            invoice_status.py
+tests/
+    billing/
+        test_invoice_status.py    # тесты повторяют структуру пакета
+```
+
+- All application code lives in `src/myproject/`; nothing importable sits at the repository root. `src/` is not on the import path by itself, so the code is importable only through the installed package (`make install` installs it), never by accident from the current directory.
+- Import the package by its name — `from myproject.billing.invoice_status import is_overdue` — never with a `src.` prefix.
+- Tests mirror the package structure: the tests for `src/myproject/billing/invoice_status.py` live in `tests/billing/test_invoice_status.py`.
+
 ### Type Hints
 
-Type hints are **required everywhere** — all function arguments, return types, and class attributes must be annotated.
+Type hints are **required everywhere**: all function arguments, return types, and class attributes. Avoid `Any`; if it is unavoidable, add an inline comment explaining why.
 
-- Use built-in generics: `list[str]`, `dict[str, int]`, `tuple[int, ...]` — not `typing.List`, `typing.Dict`.
-- Prefer `X | None` over `Optional[X]`.
-- Avoid `Any`. If unavoidable, add an inline comment explaining why.
-
-```python
-# ✅
-def count_characters_by_word(items: list[str]) -> dict[str, int]: ...
-def find_user_by_name(name: str) -> User | None: ...
-
-
-# ❌
-def count_characters_by_word(items): ...
-def find_user_by_name(name: str) -> Optional[User]: ...
-```
-
-### Type Checking — mypy
-
-mypy runs in strict mode. Run via `make lint`. All code must pass with zero errors.
-
-### Import Sorting — ruff
-
-Imports are sorted by ruff's isort-compatible `I` rules (enabled in `pyproject.toml`); the separate `isort` tool is **not** used.
-
-Run via `make format` (sorting) and `make lint` (check). Import order: **standard library → third-party → local**. Always use absolute imports — relative imports are not allowed.
-
-```python
-# ✅
-import os
-from pathlib import Path
-
-import httpx
-
-from myproject.models import User
-
-# ❌
-from .models import User
-```
+mypy runs in strict mode as part of `make lint`, and all code must pass it with zero errors. Missing annotations and outdated type syntax (`typing.List`, `Optional[X]`) are reported by mypy and ruff — follow their output.
 
 ### Naming
 
@@ -261,7 +262,7 @@ d = calc(n)
 
 ```text
 # ✅ — имя модуля говорит, что внутри
-myproject/
+src/myproject/
     billing/
         invoice_repository.py
         payment_gateway_client.py
@@ -270,7 +271,7 @@ myproject/
         email_message_sender.py
 
 # ❌ — свалка, сокращения, тень stdlib
-myproject/
+src/myproject/
     utils.py
     helpers.py
     inv_repo.py
@@ -292,21 +293,19 @@ If you are unsure, check the signature — don't assume.
 
 ```python
 # ✅
-with open(file="file.txt", mode="r") as file_handle:
-    ...
+payload_json = json.dumps(obj=payload, ensure_ascii=False)
 result = fetch_remote_report(timeout_seconds=30, should_retry=True)
-user = find_user(user_id=42)
+user = find_user_by_id(user_id=42)
 logger.info(msg="Задача завершена", extra={"task_id": task_id})
 
-# ✅ — positional-only parameters, keywords are not allowed
+# ✅ — параметры только позиционные, ключевые аргументы недопустимы
 size = len(items)
 is_user = isinstance(instance, User)
 
 # ❌
-with open("file.txt", "r") as file_handle:
-    ...
+payload_json = json.dumps(payload, ensure_ascii=False)
 result = fetch_remote_report(30, True)
-user = find_user(42)
+user = find_user_by_id(42)
 ```
 
 ### Functional Style
@@ -325,6 +324,7 @@ class Invoice:
     invoice_id: int
     amount_cents: int
     is_paid: bool
+    issued_on: date
 
 
 def is_unpaid(invoice: Invoice) -> bool:
@@ -348,23 +348,15 @@ for row in rows:
 
 Do not force it: do not replace a clear `for` loop with a nested `reduce`, do not chain so deep that a reader cannot follow it, and do not rewrite existing code into this style unless the task requires it (see "Scope of Changes").
 
-### Linting — ruff
+### Linting and Formatting — ruff
 
-Run via `make lint` (check) and `make format` (auto-fix).
+ruff is the only linter, import sorter, and formatter in the project; Black, isort, and flake8 are not used. Its rule set and formatting options (line length, quote style) live in `pyproject.toml` and are the **source of truth** for what is enforced: import order (standard library → third-party → local), absolute imports only, modern type syntax, and the usual pitfalls (mutable default arguments, naive datetimes, blind `except`, bandit security checks). Do not re-check these rules or format code by hand: `make format` applies sorting and formatting, `make lint` only checks and never changes files, `make check` runs `lint` and `test`. If `make lint` reports a problem, fix the code instead of suppressing the rule.
 
-Do not introduce code that produces ruff warnings. If a rule must be suppressed, add an inline comment with justification. Always put the justification in a **separate trailing comment** after two spaces (`# noqa: CODE  # justification`, same for `# type: ignore[code]`), never as free text right after the codes — tools may not parse it and report an invalid directive:
+If a rule genuinely must be suppressed, add an inline comment with a justification. Always put the justification in a **separate trailing comment** after two spaces (`# noqa: CODE  # justification`, same for `# type: ignore[code]`), never as free text right after the codes — tools may not parse it and report an invalid directive:
 
 ```python
 def handle_message_received(message: Message, context: Context) -> None:  # noqa: ARG001  # параметр требуется сигнатурой колбэка
 ```
-
-The enabled rule set lives in `pyproject.toml` and is the **source of truth** for what ruff enforces. It covers the usual pitfalls (mutable default arguments, naive datetimes, blind `except`, relative imports, bandit security checks), so do not re-check them by hand; if `make lint` reports one, fix the code instead of suppressing the rule.
-
-### Formatting — ruff format
-
-Code is formatted by `ruff format` — it is the only formatter in the project; Black and other formatters are not used. Formatting options (line length, quote style) live in `pyproject.toml` under `[tool.ruff]`. Do not format by hand or debate style: run the formatter.
-
-`make format` applies import sorting and formatting; `make lint` only checks and never changes files; `make check` runs `lint` and `test`.
 
 ---
 
@@ -393,7 +385,7 @@ Exception messages are Russian because they end up in logs and tracebacks next t
 - Add inline comments for anything non-obvious or unexpected.
 
 ```python
-def calculate_retry_delay(attempt: int) -> float:
+def calculate_retry_delay(attempt: int) -> int:
     """Вычисляет задержку перед повторной попыткой с экспоненциальным откатом.
 
     Используем экспоненциальный откат, чтобы снизить нагрузку на сервер
@@ -419,35 +411,24 @@ Run the full suite via `make test`. A single test or a filter is a one-off opera
 
 ### Conventions
 
-- All test functions must have return type `-> None`.
+- **Layout.** Test files mirror the package structure (see "Project Layout").
 - **No real network in tests.** Unit tests must not call external services. Tests that genuinely need the network or external infrastructure are marked `@pytest.mark.integration` and are kept out of the default run.
 - **Async.** If the project uses `asyncio`, test it with `pytest-asyncio`; async tests are `async def test_...() -> None`.
 
-```python
-# ✅
-def test_user_creation_sets_default_role() -> None:
-    user = User(name="Alice")
-    assert user.role == "viewer"
-
-
-# ❌
-def test_user(): ...
-```
-
 ### Test Behaviour, Not Implementation
 
-Tests check business requirements, not how the code happens to be written today.
+Tests check business requirements, not how the code happens to be written today. A test tied to the implementation breaks on every refactoring and still says nothing about whether the requirement holds.
 
-- **Test through the public interface.** Call the functions and classes that the rest of the code uses; do not call private `_helpers` directly or read private attributes.
-- **Name the test after the requirement** it checks — `test_unpaid_invoice_older_than_30_days_is_overdue`, not `test_check_dates` or `test_is_overdue_2`.
+- **Test through the public interface** — the functions and classes the rest of the code uses. Do not call private `_helpers` or read private attributes.
+- **Name the test after the requirement** it checks: `test_unpaid_invoice_older_than_30_days_is_overdue`, not `test_check_dates` or `test_is_overdue_2`.
 - **Mock only at the boundaries:** network, clock, filesystem, external services. Do not mock the project's own code just to assert that it calls itself (`assert_called_once` on an internal helper).
-- **A refactoring that keeps behaviour must not break tests.** If it does, the test was tied to the implementation — rewrite the test, do not keep the old structure for its sake.
+- **A refactoring that keeps behaviour must not break tests.** If it does, the test was tied to the implementation: rewrite the test instead of keeping the old structure for its sake.
 
 ```python
 # ✅ — проверяется требование через публичный интерфейс
 def test_unpaid_invoice_older_than_30_days_is_overdue() -> None:
-    invoice = Invoice(invoice_id=1, amount_cents=10_000, is_paid=False, issued_on=date(2026, 1, 1))
-    assert is_overdue(invoice=invoice, today=date(2026, 2, 15))
+    invoice = Invoice(invoice_id=1, amount_cents=10_000, is_paid=False, issued_on=date(year=2026, month=1, day=1))
+    assert is_overdue(invoice=invoice, today=date(year=2026, month=2, day=15))
 
 
 # ❌ — проверяется устройство кода: приватный хелпер и факт вызова
@@ -459,11 +440,14 @@ def test_is_overdue() -> None:
 
 ### Cover Positive and Negative Cases
 
-For every behaviour that decides something (a rule, a condition, a validation, a state transition), write a test for the case where it happens and a test for the case where it must not: invalid input, boundary values, a forbidden state. A pure transformation with no forbidden state (for example, formatting an amount) needs no artificial negative pair. Prefer negative cases right at the boundary (30 and 31 days, not 5 and 500): they catch an off-by-one or an inverted comparison.
+Every behaviour that decides something (a rule, a condition, a validation, a state transition) gets a test for the case where it happens and a test for the case where it must not: invalid input, a boundary value, a forbidden state. Put negative cases right at the boundary (30 and 31 days, not 5 and 500): only they catch an off-by-one or an inverted comparison. A pure transformation with no forbidden state (for example, formatting an amount) needs no artificial negative pair.
 
-- **A negative test asserts the specific outcome**, not just that something failed: the **specific** exception (see "Use custom exception classes"), or the specific `False` / empty result.
-- **A negative test also checks that nothing happened.** If the operation has a side effect, assert that it did not occur: the boundary mock was not called (no payment sent), the data stayed unchanged. A raised exception alone does not prove that the side effect did not happen before it.
-- **Parametrize or split.** A predicate returning `True` / `False` is one check: cover both sides with one parametrized test (see "Parametrized Tests"). "Returns a result" versus "raises an exception" are different behaviours: write separate tests.
+A negative test checks two things:
+
+- **The specific outcome**, not just that something failed: the specific exception class (see "Use custom exception classes") or the specific `False` / empty result. A check for any exception also passes on an unrelated bug, such as a typo in the code.
+- **That nothing happened.** A raised exception does not prove that the side effect did not occur before it: assert that the boundary mock was not called (no payment sent) or that the data stayed unchanged.
+
+A predicate returning `True` / `False` is one behaviour: cover both sides with one parametrized test (see "Parametrized Tests"). "Returns a result" and "raises an exception" are two behaviours: write separate tests.
 
 ```python
 # ✅ — «срабатывает»
@@ -492,26 +476,24 @@ def test_pay_invoice() -> None:
 
 A test must not lock in a bug.
 
-- **Take the expected value from the requirement** — the task, the spec, the domain rule. Never run the code and copy its output into the `assert`: such a test confirms whatever the code does, including its bugs.
-- **If a test fails because the code is wrong, do not adjust the test.** Do not change the expected value, and do not mark the test `skip` / `xfail` to make it pass. If the bug is within the task, fix the code; if it is outside, report it to the user (see "Scope of Changes").
-- **Every fixed bug gets a regression test** that fails before the fix and passes after it. Name it after the correct behaviour, not after the bug.
+- **Take the expected value from the requirement** — the task, the spec, the domain rule. Never run the code and copy its output into the `assert`: such a test confirms whatever the code does, bugs included.
+- **If a test fails because the code is wrong, fix the code, not the test.** Do not change the expected value and do not mark the test `skip` / `xfail` to make it pass. If the bug is outside the task, report it to the user (see "Scope of Changes").
+- **Every fixed bug gets a regression test** that fails before the fix and passes after it, named after the correct behaviour, not after the bug.
 
 ```python
 # ✅ — регрессионный тест: срок оплаты в последний день ещё не просрочен
 def test_invoice_due_today_is_not_overdue() -> None:
-    assert not is_overdue(invoice=invoice_due_on_2026_02_15, today=date(2026, 2, 15))
+    assert not is_overdue(invoice=invoice_due_on_2026_02_15, today=date(year=2026, month=2, day=15))
 
 
 # ❌ — ожидание подогнано под текущий (ошибочный) вывод кода
 def test_invoice_due_today() -> None:
-    assert is_overdue(invoice=invoice_due_on_2026_02_15, today=date(2026, 2, 15))  # так сейчас возвращает код
+    assert is_overdue(invoice=invoice_due_on_2026_02_15, today=date(year=2026, month=2, day=15))  # так сейчас возвращает код
 ```
 
 ### Parametrized Tests
 
-When the same check runs on several inputs, use `@pytest.mark.parametrize` with readable `ids` instead of copy-pasted tests or a loop inside one test: each case is reported separately and the first failure does not hide the rest.
-
-Do not parametrize **different** behaviours into one test: if the test body needs an `if` to choose what to expect, split it into separate tests.
+When the same check runs on several inputs, use `@pytest.mark.parametrize` with readable `ids` instead of copy-pasted tests or a loop inside one test: each case is reported separately, and the first failure does not hide the rest. Do not parametrize **different** behaviours into one test: if the body needs an `if` to choose what to expect, split it into separate tests.
 
 ```python
 # ✅
@@ -530,6 +512,16 @@ def test_overdue() -> None:
     for days, expected in [(29, False), (30, False), (31, True)]:
         assert is_overdue(invoice=make_unpaid_invoice(days_since_issue=days), today=TODAY) == expected
 ```
+
+---
+
+## Configuration
+
+- **One place.** All settings are read in `src/myproject/settings.py`: a frozen `pydantic-settings` class built once at application startup and passed down as an argument. Nothing else reads `os.environ` or calls `os.getenv`: a value read in the middle of the code is a hidden dependency that tests cannot control.
+- **Secrets are typed `SecretStr`**, so they do not leak through `repr` or logs (see "What must never be logged").
+- **Fail fast.** A missing or invalid variable stops the application at startup with a Russian error message, not on first use somewhere deep in a request.
+- **`.env.example` stays complete.** Every new variable is added to `.env.example` in the same commit.
+- **Tests build settings explicitly** and never read the real `.env`.
 
 ---
 
@@ -555,7 +547,7 @@ try:
 except httpx.TimeoutException as e:
     raise ExternalServiceError("Таймаут запроса") from e
 
-# ❌ — swallows everything, hides bugs
+# ❌ — глотает всё подряд и скрывает ошибки
 try:
     response = client.get(url=url, timeout=5)
 except Exception:
@@ -567,10 +559,10 @@ except Exception:
 This is the one deliberate exception to the rule above. In code that is critical to the project's reliability — entry points, background workers, request handlers, scheduled jobs — add a bare `Exception` catch at the very end of the handler, after all specific exceptions. Its sole purpose is to ensure nothing escapes silently. It must always log the full traceback and either re-raise or perform a safe shutdown/recovery action. Ruff's `BLE001` does not flag a handler that re-raises or logs the traceback with `exc_info=True`, so this pattern needs no `# noqa`. If ruff does flag a catch-all that neither re-raises nor logs the traceback, fix the handler instead of suppressing the rule.
 
 ```python
-# ✅ — critical path (a boundary: background job) with a safety net at the end
+# ✅ — критический путь (граница: фоновая задача) со страховочным обработчиком в конце
 def process_job(job_id: int) -> None:
     try:
-        job = fetch_job(job_id=job_id)
+        job = fetch_job_by_id(job_id=job_id)
         execute_job(job=job)
     except JobNotFoundError:
         # Ожидаемая ситуация, обработана здесь — WARNING, без проброса.
@@ -608,7 +600,7 @@ Every `except` block must do one of the following. A bare `pass` is never accept
 3. **Return an explicit fallback** for an expected state that needs no log — with a comment explaining why it is safe.
 
 ```python
-# ✅ — handled finally: logged once, execution continues with a fallback
+# ✅ — обработано окончательно: залогировано один раз, работа продолжается со значением по умолчанию
 except ValueError:
     logger.error(
         msg="Некорректный ввод, используется значение по умолчанию",
@@ -616,15 +608,15 @@ except ValueError:
     )
     return default_value
 
-# ✅ — passed up with context, no log in this layer
+# ✅ — проброшено выше с контекстом, в этом слое без лога
 except TimeoutError as e:
     raise ExternalServiceError("Внешний сервис не ответил") from e
 
-# ✅ — explicit fallback with a comment explaining why it's safe
+# ✅ — явное значение по умолчанию с комментарием, почему это безопасно
 except KeyError:
     return default_value  # ключ необязателен; его отсутствие — допустимое состояние
 
-# ❌ — log and re-raise in an intermediate layer: every layer above logs it again
+# ❌ — лог и проброс в промежуточном слое: каждый слой выше залогирует ещё раз
 except TimeoutError:
     logger.error(msg="Внешний сервис не ответил")
     raise
@@ -684,10 +676,10 @@ Never log the following — even at `DEBUG`:
 - **Stack traces at INFO or below** — tracebacks belong at `ERROR` or `CRITICAL`
 
 ```python
-# ❌ — logs a secret
+# ❌ — в лог попадает секрет
 logger.debug(msg="Подключение к сервису", extra={"api_key": settings.api_key})
 
-# ✅ — log presence, not value
+# ✅ — логируется наличие значения, а не само значение
 logger.debug(msg="Подключение к сервису", extra={"api_key_set": bool(settings.api_key)})
 ```
 
@@ -702,7 +694,7 @@ If you must log an object that may contain sensitive fields, implement a `__repr
 # ✅
 logger.info(msg="Задача завершена", extra={"task_id": task_id, "duration_ms": elapsed_ms})
 
-# ❌ — hard to filter/search in log output
+# ❌ — такие записи трудно фильтровать и искать
 logger.info(msg=f"Задача {task_id} завершена за {elapsed_ms}ms")
 ```
 
@@ -751,12 +743,12 @@ git branch --show-current
 Prefer `git switch` — it is the modern replacement for `git checkout` for branch operations and is clearer in intent. `git checkout` still works but is discouraged for this purpose.
 
 ```bash
-# ✅ preferred — modern syntax
+# ✅ предпочтительно — современный синтаксис
 git switch develop
 git switch --create feature/add-email-validation develop
 git switch --create experiment/try-new-caching-strategy develop
 
-# still works, but outdated
+# работает, но устарело
 git checkout develop
 git checkout -b feature/add-email-validation develop
 ```
@@ -780,12 +772,12 @@ The lists above are examples, not an exhaustive whitelist: the rule is about the
 Don't let changes pile up into one large commit: commit as you complete logical steps (implemented a function, added tests, fixed a bug). This makes reviews easier and lets you roll back to a known-good state. One commit — one logical change: don't mix refactoring with new features, bug fixes with formatting changes, or API changes with test updates. If a commit is hard to describe in a single phrase, split it.
 
 ```bash
-# ✅ — atomic, descriptive commits
+# ✅ — атомарные коммиты с понятным описанием
 git commit --message "добавлена валидация email при регистрации"
 git commit --message "покрыт тестами UserService.create"
 git commit --message "исправлена утечка соединений в DatabasePool"
 
-# ❌ — vague, useless messages
+# ❌ — расплывчатые, бесполезные сообщения
 git commit --message "фиксы"
 git commit --message "wip"
 git commit --message "изменения"
@@ -801,13 +793,13 @@ git commit --message "добавлено кэширование результа
 git commit --message "удалён устаревший модуль legacy_auth"
 git commit --message "переименован get_user в find_user_by_id для ясности"
 
-# With a body — when context is needed
+# С телом — когда нужен контекст
 git commit --message "увеличен таймаут запросов к платёжному сервису
 
 Платёжный провайдер стал отвечать медленнее под нагрузкой.
 Таймаут поднят с 5 до 15 секунд на основе их SLA-документации."
 
-# ❌ — wrong language, wrong form
+# ❌ — не тот язык, не та форма
 git commit --message "fix bug"
 git commit --message "добавить валидацию"
 git commit --message "исправлять баги"
