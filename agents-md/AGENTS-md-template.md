@@ -32,13 +32,14 @@ A task is finished only when `make check` (linters plus tests) passes without er
 The final report is your last message to the user when you finish a task: what was done and in what state you leave it. The rules throughout this file require some facts to be reported instead of decided silently, and they are collected here so that none is lost. Go through the checklist before sending the report. Include every item that applies, and leave out items that do not apply rather than writing "none" for each.
 
 1. **What was done.** The changes in a few sentences, the branch, and the commits.
-2. **`make check` result.** Green, or not fully green: failures caused by your changes (with the failing output) listed separately from the failures that were there before your first edit.
-3. **Checks that were not run, and why:** `make check` itself, `make docker-build` / `make docker-test` after changes to the files listed above, integration tests that cover the changed code.
-4. **Suppressions.** Every `# noqa` and `# type: ignore` you added, with its justification.
-5. **Dependencies and versions.** Every added library with its version. If the version chosen by `poetry add` differs from the newest release on PyPI: both versions and the resulting changes to `pyproject.toml` and `poetry.lock`. Also report available updates and security fixes you found, and a pinned Poetry version that differs from the local one (see "Dependency versions").
-6. **Missing infrastructure.** A missing `Makefile` or standard target, which means the Definition of Done could not be confirmed (see "Makefile").
-7. **Problems outside the task.** Anything you noticed but did not fix (see "Scope of Changes"), including bugs revealed by tests (see "Expected Values Come from Requirements, Not from the Code").
-8. **Decisions waiting for the user.** Proposals you made and did not act on: a new dependency, a version bump, a new `make` target, an abstraction.
+2. **What was not done.** Parts of the task left undone or done differently from the request, and why. Without this item, a partly finished task reads as a finished one.
+3. **`make check` result.** Green, or not fully green: failures caused by your changes (with the failing output) listed separately from the failures that were there before your first edit.
+4. **Checks that were not run, and why:** `make check` itself, `make docker-build` / `make docker-test` after changes to the files listed above, integration tests that cover the changed code.
+5. **Suppressions.** Every `# noqa` and `# type: ignore` you added, with its justification.
+6. **Dependencies and versions.** Every added library with its version. If the version chosen by `poetry add` differs from the newest release on PyPI: both versions and the resulting changes to `pyproject.toml` and `poetry.lock`. Also report available updates and security fixes you found, and a pinned Poetry version that differs from the local one (see "Dependency versions").
+7. **Missing infrastructure.** A missing `Makefile` or standard target, which means the Definition of Done could not be confirmed (see "Makefile").
+8. **Problems outside the task.** Anything you noticed but did not fix (see "Scope of Changes"), including bugs revealed by tests (see "Expected Values Come from Requirements, Not from the Code").
+9. **Decisions waiting for the user.** Proposals you made and did not act on: a new dependency, a version bump, a new `make` target, an abstraction.
 
 ---
 
@@ -415,6 +416,7 @@ Run the full suite via `make test`. A single test or a filter is a one-off opera
 - **Layout.** Test files mirror the package structure (see "Project Layout").
 - **No real network in tests.** Unit tests must not call external services. Tests that genuinely need the network or external infrastructure are marked `@pytest.mark.integration` and are kept out of the default run.
 - **Async.** If the project uses `asyncio`, test it with `pytest-asyncio`; async tests are `async def test_...() -> None`.
+- **Lint rules relaxed for tests.** `pyproject.toml` disables for `tests/` the rules that conflict with ordinary test code — for example `S101` (every `assert`), `S105` / `S106` (literal passwords in fixtures), `PLR2004` (boundary values such as `30` and `31`). If `make lint` still reports them in tests, the configuration is wrong: report it instead of suppressing each line or replacing `assert` with other checks.
 
 ### Test Behaviour, Not Implementation
 
@@ -422,7 +424,7 @@ Tests check business requirements, not how the code happens to be written today.
 
 - **Test through the public interface** — the functions and classes the rest of the code uses. Do not call private `_helpers` or read private attributes.
 - **Name the test after the requirement** it checks: `test_unpaid_invoice_older_than_30_days_is_overdue`, not `test_check_dates` or `test_is_overdue_2`.
-- **Mock only at the boundaries:** network, clock, filesystem, external services. Do not mock the project's own code just to assert that it calls itself (`assert_called_once` on an internal helper).
+- **Mock only at the boundaries:** network, clock, filesystem, external services. Do not mock the project's own code just to assert that it calls itself (`assert_called_once` on an internal helper). Create boundary mocks with `create_autospec(spec=..., instance=True)`, not a bare `Mock()`: it rejects calls that do not match the real signature, so a test cannot pass against a method the real client does not have.
 - **A refactoring that keeps behaviour must not break tests.** If it does, the test was tied to the implementation: rewrite the test instead of keeping the old structure for its sake.
 
 ```python
@@ -453,13 +455,13 @@ A predicate returning `True` / `False` is one behaviour: cover both sides with o
 ```python
 # ✅ — «срабатывает»
 def test_paying_unpaid_invoice_marks_it_paid() -> None:
-    paid_invoice = pay_invoice(invoice=unpaid_invoice, payment_gateway=Mock(spec=PaymentGatewayClient))
+    paid_invoice = pay_invoice(invoice=unpaid_invoice, payment_gateway=create_autospec(spec=PaymentGatewayClient, instance=True))
     assert paid_invoice.is_paid
 
 
 # ✅ — «не срабатывает»: конкретное исключение и отсутствие побочного эффекта
 def test_paying_already_paid_invoice_is_rejected_without_charge() -> None:
-    payment_gateway = Mock(spec=PaymentGatewayClient)
+    payment_gateway = create_autospec(spec=PaymentGatewayClient, instance=True)
     with pytest.raises(expected_exception=InvoiceAlreadyPaidError):
         pay_invoice(invoice=paid_invoice, payment_gateway=payment_gateway)
     payment_gateway.charge.assert_not_called()
@@ -467,7 +469,7 @@ def test_paying_already_paid_invoice_is_rejected_without_charge() -> None:
 
 # ❌ — только happy path, а негативная проверка ловит что угодно
 def test_pay_invoice() -> None:
-    payment_gateway = Mock(spec=PaymentGatewayClient)
+    payment_gateway = create_autospec(spec=PaymentGatewayClient, instance=True)
     assert pay_invoice(invoice=unpaid_invoice, payment_gateway=payment_gateway).is_paid
     with pytest.raises(expected_exception=Exception):
         pay_invoice(invoice=paid_invoice, payment_gateway=payment_gateway)
@@ -519,7 +521,7 @@ def test_overdue() -> None:
 ## Configuration
 
 - **One place.** All settings are read in `src/myproject/settings.py`: a frozen `pydantic-settings` class built once at application startup and passed down as an argument. Nothing else reads `os.environ` or calls `os.getenv`: a value read in the middle of the code is a hidden dependency that tests cannot control.
-- **Secrets are typed `SecretStr`**, so they do not leak through `repr` or logs (see "What must never be logged").
+- **Secrets are typed `SecretStr`**, so they do not leak through `repr` or logs (see "What must not be logged").
 - **Fail fast.** A missing or invalid variable stops the application at startup, not on first use somewhere deep in a request. Messages written by the project's code are in Russian (see "Languages"); a validation error produced by `pydantic-settings` is shown as it is.
 - **`.env.example` stays complete.** Every new variable is added to `.env.example` in the same commit.
 - **Tests build settings explicitly**: every field is passed to the constructor and the `.env` file is switched off with `_env_file=None`. Skipping a field is not enough: `pydantic-settings` then takes it from the environment variables of the shell or CI, and the test silently depends on the machine it runs on.
@@ -620,7 +622,7 @@ A boundary that re-raises (for example, so a task queue can retry) is the one pl
 
 ### Use custom exception classes
 
-Define domain-specific exceptions rather than reusing built-ins. Place them in `exceptions.py`:
+Define domain-specific exceptions rather than reusing built-ins. Place them in `src/myproject/exceptions.py`:
 
 ```python
 class AppError(Exception):
@@ -654,9 +656,9 @@ Never call `logging.basicConfig()` inside library or module code — only at the
 - **Errors and exceptions** — see "Log where you handle, not where you pass through" in Exception Handling; use `exc_info=True` at `ERROR` and above.
 - **Application startup and shutdown** — at `INFO`, including key config values (but not secrets).
 - **External calls** — outgoing HTTP requests, DB queries, and their outcomes at `DEBUG` or `INFO`.
-- **Security-relevant events** — authentication attempts, permission denials, at `WARNING` or above.
+- **Security-relevant events** — successful authentication at `INFO`; failed attempts and permission denials at `WARNING` or above.
 
-### What must never be logged
+### What must not be logged
 
 Logs are internal and serve debugging, so being able to understand what happened takes priority over protection against leaks: log everything needed for that, including personal data (names, emails, IP addresses, user IDs) and request/response bodies. The only exceptions:
 
@@ -714,6 +716,8 @@ This project follows a lightweight Git Flow with five branch types:
 **Releases.** There are no release branches: a release is a tag `vX.Y.Z` on `master` / `main`. Create tags only when the user asks.
 
 **Merging and pushing.** The agent commits only to a `feature/`, `hotfix/` or `experiment/` branch. The only change it makes to `develop` is merging a finished `feature/` or `hotfix/` branch into it. It never commits to or merges into `master`/`main` (that is the user's decision), and pushes only when the user asks.
+
+**Merge only a green branch.** Merge into `develop` only after `make check` passes on the branch. If `develop` has moved since the branch was created, run `make check` on `develop` again after the merge: two changes that pass separately can fail together. If it fails, report it and fix it in a new `feature/` or `hotfix/` branch — never by committing to `develop` directly.
 
 ### Working in the right branch
 
