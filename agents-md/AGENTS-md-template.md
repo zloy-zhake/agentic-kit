@@ -92,16 +92,16 @@ When running shell commands, always prefer long option names (starting with `--`
 ```bash
 # ✅ — намерение понятно сразу
 poetry run pytest --verbose --exitfirst tests/billing/test_invoice_status.py
-poetry add --group=dev pytest-asyncio
+poetry add --group dev pytest-asyncio
 docker compose logs --no-color --tail=200 app
 git commit --message "добавлена валидация email"
-git switch --create feature/add-email-validation
+git switch --create feature/add-email-validation develop
 
 # ❌ — требует расшифровки
 poetry run pytest -v -x tests/billing/test_invoice_status.py
 poetry add -G dev pytest-asyncio
 git commit -m "добавлена валидация email"
-git switch -c feature/add-email-validation
+git switch -c feature/add-email-validation develop
 ```
 
 This applies to all CLI tools used in the project: `pytest`, `mypy`, `ruff`, `git`, `poetry`, and any others. If a flag has no long form, use the short one and add a comment explaining it.
@@ -282,12 +282,11 @@ src/myproject/
 
 Use named (keyword) arguments everywhere it is possible when calling functions, methods, and constructors — including calls with a single argument. Named arguments make a call readable without opening the signature and keep it correct when the parameter order changes.
 
-This applies to logger calls too: pass the message as `msg=`, not positionally.
-
 Fall back to positional arguments only where the language does not allow keywords:
 
 - **Positional-only parameters** (`/` in the signature), which includes many built-ins such as `len(items)`, `isinstance(instance, cls)`, `min(first_value, second_value)`, or `list.append(item)`.
 - **Variadic `*args` parameters**, e.g. the message of a built-in or custom exception: `raise ValueError("...")`, `raise ExternalServiceError("...") from e`.
+- **Logger calls.** The message is passed positionally, followed by the values for its %-placeholders: `logger.info("Задача %s завершена", task_id)` (see "Log messages style"). Keyword arguments of the logger itself, such as `exc_info=True`, stay named.
 
 If you are unsure, check the signature — don't assume.
 
@@ -296,11 +295,11 @@ If you are unsure, check the signature — don't assume.
 payload_json = json.dumps(obj=payload, ensure_ascii=False)
 result = fetch_remote_report(timeout_seconds=30, should_retry=True)
 user = find_user_by_id(user_id=42)
-logger.info(msg="Задача завершена", extra={"task_id": task_id})
 
-# ✅ — параметры только позиционные, ключевые аргументы недопустимы
+# ✅ — позиционно там, где ключевые аргументы недопустимы
 size = len(items)
 is_user = isinstance(instance, User)
+logger.info("Задача %s завершена", task_id)
 
 # ❌
 payload_json = json.dumps(payload, ensure_ascii=False)
@@ -313,6 +312,7 @@ user = find_user_by_id(42)
 Prefer a functional style where it makes sense: it makes code easier to test, reason about, and compose. It is a default, not a dogma — if a loop or a class is clearer, use it.
 
 - **Pure functions.** Where practical, a function depends only on its arguments and returns a result, without side effects (no I/O, no mutation of arguments or global state). Keep side effects at the edges (entry points, adapters) and the logic in the pure core.
+- **Time is an argument.** A function that depends on the current date or time takes it as a parameter (`today: date`, `now: datetime`); only the edge reads the clock, as an aware value (`datetime.now(tz=UTC)`). Reading the clock inside the logic makes the result change from run to run and forces tests to mock the clock instead of simply passing a date.
 - **Lazy evaluation.** Prefer iterators and generators (`Iterator[T]`, `Iterable[T]`, generator expressions, `itertools`) over building intermediate lists, especially for large or unbounded data. Materialize with `list(...)` only when a real list is needed (several passes, indexing, `len`).
 - **Chaining and pipelines.** Build processing as a chain of small single-purpose steps (`map`, `filter`, comprehensions, `itertools`, `functools`) instead of one long loop with mutable accumulators. Name each step with a function so the pipeline reads top to bottom.
 - **Clear types.** Model data with explicit types instead of bare `dict`, `tuple`, or strings: `@dataclass(frozen=True)` / `NamedTuple` for immutable values, `Enum` and `Literal` for closed sets of options, `NewType` for domain identifiers. Immutable data removes a whole class of bugs with shared state.
@@ -371,7 +371,7 @@ def handle_message_received(message: Message, context: Context) -> None:  # noqa
 
 **Scope: all project files**, not only Python — comments in `Dockerfile`, `Makefile` (including the `##` help text shown by `make help`), YAML, SQL, and shell scripts are also written in Russian. Technical markers (`# noqa`, `# type: ignore`, `Args:`, `Returns:`, CLI flags) stay in English.
 
-Exception messages are Russian because they end up in logs and tracebacks next to Russian log messages.
+Exception messages are Russian because they end up in logs and tracebacks next to Russian log messages. This applies to messages written by the project's code; messages produced by libraries and dependencies are shown as they are, without wrapping them only to translate.
 
 ---
 
@@ -382,6 +382,7 @@ Exception messages are Russian because they end up in logs and tracebacks next t
 - **Language:** Russian, in all project files — see "Languages".
 - **Format: Google Docstring style.**
 - Explain **why** the code does what it does, not just what.
+- **List exceptions in `Raises:`.** Every exception a public function raises on purpose — its own `raise` and the exceptions it deliberately lets through from below — is listed with the condition that triggers it. The caller must catch specific exceptions (see "Always catch specific exceptions") and can only do so if it knows which ones to expect.
 - Add inline comments for anything non-obvious or unexpected.
 
 ```python
@@ -519,9 +520,9 @@ def test_overdue() -> None:
 
 - **One place.** All settings are read in `src/myproject/settings.py`: a frozen `pydantic-settings` class built once at application startup and passed down as an argument. Nothing else reads `os.environ` or calls `os.getenv`: a value read in the middle of the code is a hidden dependency that tests cannot control.
 - **Secrets are typed `SecretStr`**, so they do not leak through `repr` or logs (see "What must never be logged").
-- **Fail fast.** A missing or invalid variable stops the application at startup with a Russian error message, not on first use somewhere deep in a request.
+- **Fail fast.** A missing or invalid variable stops the application at startup, not on first use somewhere deep in a request. Messages written by the project's code are in Russian (see "Languages"); a validation error produced by `pydantic-settings` is shown as it is.
 - **`.env.example` stays complete.** Every new variable is added to `.env.example` in the same commit.
-- **Tests build settings explicitly** and never read the real `.env`.
+- **Tests build settings explicitly**: every field is passed to the constructor and the `.env` file is switched off with `_env_file=None`. Skipping a field is not enough: `pydantic-settings` then takes it from the environment variables of the shell or CI, and the test silently depends on the machine it runs on.
 
 ---
 
@@ -566,24 +567,16 @@ def process_job(job_id: int) -> None:
         execute_job(job=job)
     except JobNotFoundError:
         # Ожидаемая ситуация, обработана здесь — WARNING, без проброса.
-        logger.warning(msg="Задача не найдена", extra={"job_id": job_id})
+        logger.warning("Задача %s не найдена", job_id)
     except ExternalServiceError:
         # Граница: логируем здесь один раз. Пробрасываем, только чтобы очередь
         # пометила задачу неудачной и сделала retry; выше по стеку не логируем.
-        logger.error(
-            msg="Ошибка внешнего сервиса",
-            extra={"job_id": job_id},
-            exc_info=True,
-        )
+        logger.error("Ошибка внешнего сервиса при обработке задачи %s", job_id, exc_info=True)
         raise
     except Exception:
         # Непредвиденная ошибка — логируем с трейсбеком и пробрасываем дальше,
         # чтобы очередь могла среагировать корректно.
-        logger.critical(
-            msg="Непредвиденная ошибка при обработке задачи",
-            extra={"job_id": job_id},
-            exc_info=True,
-        )
+        logger.critical("Непредвиденная ошибка при обработке задачи %s", job_id, exc_info=True)
         raise
 ```
 
@@ -602,10 +595,7 @@ Every `except` block must do one of the following. A bare `pass` is never accept
 ```python
 # ✅ — обработано окончательно: залогировано один раз, работа продолжается со значением по умолчанию
 except ValueError:
-    logger.error(
-        msg="Некорректный ввод, используется значение по умолчанию",
-        exc_info=True,
-    )
+    logger.error("Некорректный ввод, используется значение по умолчанию", exc_info=True)
     return default_value
 
 # ✅ — проброшено выше с контекстом, в этом слое без лога
@@ -618,7 +608,7 @@ except KeyError:
 
 # ❌ — лог и проброс в промежуточном слое: каждый слой выше залогирует ещё раз
 except TimeoutError:
-    logger.error(msg="Внешний сервис не ответил")
+    logger.error("Внешний сервис не ответил")
     raise
 
 # ❌
@@ -668,34 +658,37 @@ Never call `logging.basicConfig()` inside library or module code — only at the
 
 ### What must never be logged
 
-Never log the following — even at `DEBUG`:
+Logs are internal and serve debugging, so being able to understand what happened takes priority over protection against leaks: log everything needed for that, including personal data (names, emails, IP addresses, user IDs) and request/response bodies. The only exceptions:
 
-- **Passwords, API keys, tokens, secrets** of any kind
-- **Personal data (PII):** names, emails, phone numbers, IP addresses, user IDs linked to real people
-- **Full request/response bodies** unless explicitly sanitized
-- **Stack traces at INFO or below** — tracebacks belong at `ERROR` or `CRITICAL`
+- **Passwords, API keys, tokens, secrets** of any kind, even at `DEBUG`. They are not needed for debugging, and a leaked secret grants access. Mask them inside logged bodies and objects.
+- **Stack traces at INFO or below** — tracebacks belong at `ERROR` or `CRITICAL`.
 
 ```python
 # ❌ — в лог попадает секрет
-logger.debug(msg="Подключение к сервису", extra={"api_key": settings.api_key})
+logger.debug("Подключение к сервису с ключом %s", settings.api_key.get_secret_value())
 
 # ✅ — логируется наличие значения, а не само значение
-logger.debug(msg="Подключение к сервису", extra={"api_key_set": bool(settings.api_key)})
+logger.debug("Подключение к сервису, ключ задан: %s", bool(settings.api_key))
 ```
 
-If you must log an object that may contain sensitive fields, implement a `__repr__` or `safe_dict()` method that explicitly redacts them.
+If you must log an object that may contain secret fields, implement a `__repr__` or `safe_dict()` method that explicitly redacts them.
 
 ### Log messages style
 
 - Language: Russian (see "Languages").
-- Messages should be static strings — put variable data in `extra={}`, not in the message itself.
+- **Variable data goes into %-placeholders**, passed as arguments after the message. The message template stays a constant string, so records of one kind can be found and grouped by it, and `logging` builds the final string only when the record is actually emitted. If formatting fails, `logging` reports the error to stderr instead of raising it at the call site — this matters in an `except` block, where the logger call is the last safety net.
+- **No f-strings, `str.format()`, or `%` in the message itself**: the string is then built before the logger is called, and a formatting error is raised from the logging line. ruff reports these (`G001`, `G002`, `G004`).
+- **No `extra={}`**: the plaintext formatter does not print it, so the data would silently disappear from the log.
 
 ```python
 # ✅
-logger.info(msg="Задача завершена", extra={"task_id": task_id, "duration_ms": elapsed_ms})
+logger.info("Задача %s завершена за %s мс", task_id, elapsed_ms)
 
-# ❌ — такие записи трудно фильтровать и искать
-logger.info(msg=f"Задача {task_id} завершена за {elapsed_ms}ms")
+# ❌ — строка собирается до вызова логгера; ошибка форматирования вылетит из строки лога
+logger.info(f"Задача {task_id} завершена за {elapsed_ms} мс")
+
+# ❌ — стандартный форматтер не выводит extra: task_id не попадёт в лог
+logger.info("Задача завершена", extra={"task_id": task_id})
 ```
 
 ---
