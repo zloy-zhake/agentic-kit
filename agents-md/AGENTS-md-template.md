@@ -459,26 +459,33 @@ def test_is_overdue() -> None:
 
 ### Cover Positive and Negative Cases
 
-For every behaviour, write a test for the case where it happens and a test for the case where it must not: invalid input, boundary values, a forbidden state. A negative test asserts the **specific** exception (see "Use custom exception classes"), not just that something failed.
+For every behaviour that decides something (a rule, a condition, a validation, a state transition), write a test for the case where it happens and a test for the case where it must not: invalid input, boundary values, a forbidden state. A pure transformation with no forbidden state (for example, formatting an amount) needs no artificial negative pair. Prefer negative cases right at the boundary (30 and 31 days, not 5 and 500): they catch an off-by-one or an inverted comparison.
+
+- **A negative test asserts the specific outcome**, not just that something failed: the **specific** exception (see "Use custom exception classes"), or the specific `False` / empty result.
+- **A negative test also checks that nothing happened.** If the operation has a side effect, assert that it did not occur: the boundary mock was not called (no payment sent), the data stayed unchanged. A raised exception alone does not prove that the side effect did not happen before it.
+- **Parametrize or split.** A predicate returning `True` / `False` is one check: cover both sides with one parametrized test (see "Parametrized Tests"). "Returns a result" versus "raises an exception" are different behaviours: write separate tests.
 
 ```python
 # ✅ — «срабатывает»
 def test_paying_unpaid_invoice_marks_it_paid() -> None:
-    paid_invoice = pay_invoice(invoice=unpaid_invoice)
+    paid_invoice = pay_invoice(invoice=unpaid_invoice, payment_gateway=Mock(spec=PaymentGatewayClient))
     assert paid_invoice.is_paid
 
 
-# ✅ — «не срабатывает»
-def test_paying_already_paid_invoice_is_rejected() -> None:
+# ✅ — «не срабатывает»: конкретное исключение и отсутствие побочного эффекта
+def test_paying_already_paid_invoice_is_rejected_without_charge() -> None:
+    payment_gateway = Mock(spec=PaymentGatewayClient)
     with pytest.raises(expected_exception=InvoiceAlreadyPaidError):
-        pay_invoice(invoice=paid_invoice)
+        pay_invoice(invoice=paid_invoice, payment_gateway=payment_gateway)
+    payment_gateway.charge.assert_not_called()
 
 
 # ❌ — только happy path, а негативная проверка ловит что угодно
 def test_pay_invoice() -> None:
-    assert pay_invoice(invoice=unpaid_invoice).is_paid
+    payment_gateway = Mock(spec=PaymentGatewayClient)
+    assert pay_invoice(invoice=unpaid_invoice, payment_gateway=payment_gateway).is_paid
     with pytest.raises(expected_exception=Exception):
-        pay_invoice(invoice=paid_invoice)
+        pay_invoice(invoice=paid_invoice, payment_gateway=payment_gateway)
 ```
 
 ### Expected Values Come from Requirements, Not from the Code
