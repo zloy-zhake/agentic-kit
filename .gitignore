@@ -1,0 +1,17 @@
+# Личные настройки оболочки и инструментов: не относятся к проекту
+.bash_profile
+.bashrc
+.profile
+.zprofile
+.zshrc
+.gitconfig
+.ripgreprc
+
+# Настройки IDE
+.idea
+.vscode
+
+# Локальные и служебные файлы Claude Code; общий .claude/settings.json
+# по-прежнему можно коммитить
+.claude/settings.local.json
+.claude/.cc-writes
